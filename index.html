@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>エクササイズチェック｜MRSTC</title>
+<meta name="description" content="見本動画に合わせて動き、カメラで姿勢を読み取ってシンクロ率を採点するエクササイズチェックアプリ。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 現場のトレーナーが横で声をかけるような、明快で力強い口調
+   IDEA: ジムの壁に掛かる計時ボード／採点板
+   PICTURE: 見本動画＋自分の骨格。結果は大きな得点と種目ごとのバー
+   COLOUR/TYPE: 藍 #1f2a6b ＋ 白 ＋ 見本動画の矢印と同じオレンジ #ff6a2b、OKは緑。Noto Sans JP 900
+   LAYOUT: スマホ縦が基本。見本動画は横幅いっぱい、カメラは左上に小窓 */
+:root{--ai:#1f2a6b;--ai2:#3a47a8;--panel:rgba(98,104,196,.9);--or:#ff6a2b;--ok:#19c45a;--ng:#e5262b;--bg:#f3f4f8;--ink:#14172e;--mut:#5b6080;--card:#fff}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans JP",system-ui,sans-serif;overflow-x:clip}
+button{font:inherit;cursor:pointer;border:0;border-radius:12px;min-height:44px}
+button:focus-visible{outline:3px solid var(--or);outline-offset:2px}
+.scr{display:none;min-height:100%}.scr.on{display:block}
+.full{position:fixed;inset:0;background:#000;overflow:hidden}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<!-- ================= HOME ================= -->
+<style>
+.hero{background:var(--ai);color:#fff;padding:calc(env(safe-area-inset-top) + 28px) 20px 26px}
+.hero h1{margin:0 0 6px;font-size:clamp(28px,7vw,44px);line-height:1.1;font-weight:900}
+.hero p{margin:0;opacity:.85;font-size:15px}
+.allbtn{margin-top:18px;width:100%;background:var(--or);color:#fff;font-weight:900;font-size:19px;padding:14px;display:flex;justify-content:space-between;align-items:center}
+.allbtn small{font-weight:700;font-size:13px;opacity:.9}
+.wrap{max-width:760px;margin:0 auto;padding:18px 16px 40px}
+.how{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:18px}
+.how div{background:var(--card);border-radius:12px;padding:10px;font-size:13px;line-height:1.4}
+.how b{display:block;color:var(--ai2);font-size:22px;font-weight:900}
+h2{font-size:18px;margin:8px 0 10px}
+.seg{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:10px;align-items:center;width:100%;text-align:left;background:var(--card);padding:12px;margin-bottom:8px;color:var(--ink)}
+.seg .n{font-weight:900;font-size:20px;color:var(--ai2);text-align:center}
+.seg .t{font-weight:700;line-height:1.35}
+.seg .tm{font-size:12px;color:var(--mut)}
+.seg .best{font-size:12px;color:var(--mut);text-align:right;white-space:nowrap}
+.seg .best b{display:block;font-size:20px;color:var(--ink)}
+.note{font-size:13px;color:var(--mut);margin-top:16px}
+</style>
+<section id="home" class="scr on">
+  <div class="hero">
+    <h1>エクササイズチェック</h1>
+    <p>見本動画に合わせて動くと、カメラが姿勢を読み取って「シンクロ率」を採点します。</p>
+    <button class="allbtn" id="btnAll">通しで行う（全19種目）<small>約30分 ▶</small></button>
+  </div>
+  <div class="wrap">
+    <div class="how">
+      <div><b>1</b>スマホを立てて全身を映す</div>
+      <div><b>2</b>手をあげるとスタート</div>
+      <div><b>3</b>見本と同じ動きで採点</div>
+    </div>
+    <h2>種目を選んで行う</h2>
+    <div id="segList"></div>
+    <p class="note">カメラ映像は端末内だけで処理され、外部に送信・保存されません。記録（ベストスコア）はこの端末のブラウザに保存されます。</p>
+  </div>
+</section>
+
+<!-- ================= SETUP (camera check) ================= -->
+<style>
+#setup canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.frame{position:absolute;inset:0;border:10px solid var(--ng);pointer-events:none;transition:border-color .2s}
+.frame.ok{border-color:var(--ok)}
+.guide{position:absolute;left:0;right:0;top:24%;background:rgba(255,255,255,.82);padding:16px 18px 18px;text-align:center}
+.guide .big{background:var(--panel);color:#fff;border-radius:12px;font-weight:900;font-size:clamp(22px,6.4vw,34px);line-height:1.3;padding:10px 8px}
+.guide .sub{color:#1a2a9a;font-weight:900;font-size:clamp(16px,4.6vw,22px);line-height:1.45;margin-top:14px}
+.guide .st{margin-top:10px;font-size:14px;color:#333;font-weight:700}
+.cancel{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 22px);background:#0b1a8c;color:#fff;font-size:14px;padding:0 18px;border-radius:4px;z-index:5}
+.count{position:absolute;inset:0;display:none;place-items:center;font-size:140px;font-weight:900;color:#fff;text-shadow:0 4px 30px rgba(0,0,0,.6);z-index:6}
+.count.on{display:grid}
+.hold{position:absolute;left:10%;right:10%;bottom:110px;height:10px;border-radius:5px;background:rgba(255,255,255,.4);overflow:hidden}
+.hold i{display:block;height:100%;width:0;background:var(--ok)}
+</style>
+<section id="setup" class="scr full">
+  <canvas id="cvSetup"></canvas>
+  <div class="frame" id="frame"></div>
+  <div class="guide">
+    <div class="big">全身を映して<br>準備ができたら<br>手をあげましょう</div>
+    <div class="sub">エクササイズ中に大きく<br>位置がズレると<br>正しく採点されない<br>ことがあります</div>
+    <div class="st" id="setupMsg">カメラを準備しています…</div>
+  </div>
+  <div class="hold"><i id="holdBar"></i></div>
+  <div class="count" id="count"></div>
+  <button class="cancel" data-cancel>キャンセル</button>
+</section>
+
+<!-- ================= PLAY ================= -->
+<style>
+#modelVid{position:absolute;left:0;top:50%;transform:translateY(-50%);width:100%;max-height:100%;object-fit:contain;background:#000}
+#cvInset{position:absolute;left:0;top:0;width:34vw;max-width:260px;aspect-ratio:3/4;background:#222;z-index:3;border-bottom:3px solid var(--ng);transition:border-color .2s}
+#cvInset.ok{border-color:var(--ok)}
+.hud{position:absolute;right:12px;top:calc(env(safe-area-inset-top) + 10px);left:calc(min(34vw,260px) + 12px);color:#fff;text-align:right;z-index:3}
+.hud .nm{font-size:13px;font-weight:700;opacity:.85;line-height:1.35}
+.hud .sc{font-size:clamp(40px,12vw,64px);font-weight:900;line-height:1;margin-top:6px;font-variant-numeric:tabular-nums}
+.hud .sc small{font-size:16px;margin-left:2px}
+.hud .lb{font-size:12px;opacity:.7}
+.meter{height:8px;border-radius:4px;background:rgba(255,255,255,.2);margin-top:6px;overflow:hidden}
+.meter i{display:block;height:100%;width:0;background:var(--or);transition:width .3s}
+.pts{position:absolute;left:14px;right:14px;bottom:calc(env(safe-area-inset-bottom) + 78px);color:#fff;font-size:14px;line-height:1.55;z-index:3}
+.pts b{color:#7fb8ff}
+.snd{position:absolute;right:14px;bottom:calc(env(safe-area-inset-bottom) + 22px);background:rgba(255,255,255,.15);color:#fff;font-size:13px;padding:0 12px;z-index:5}
+.inter{position:absolute;inset:0;background:rgba(15,20,60,.92);color:#fff;display:none;place-content:center;text-align:center;padding:24px;z-index:7}
+.inter.on{display:grid}
+.inter .k{font-size:14px;opacity:.8}.inter .h{font-size:28px;font-weight:900;line-height:1.3;margin:8px 0}
+@media (orientation:landscape){#cvInset{width:22vw;max-width:220px}.pts{display:none}.hud{left:auto;width:40vw}}
+</style>
+<section id="play" class="scr full">
+  <video id="modelVid" playsinline preload="auto"></video>
+  <canvas id="cvInset"></canvas>
+  <div class="hud">
+    <div class="nm" id="hudName"></div>
+    <div class="lb">シンクロ率</div>
+    <div class="sc"><span id="hudScore">--</span><small>%</small></div>
+    <div class="meter"><i id="hudMeter"></i></div>
+  </div>
+  <div class="pts" id="hudPts"></div>
+  <div class="inter" id="inter"><div class="k">つぎの種目</div><div class="h" id="interName"></div><div class="k" id="interSec"></div></div>
+  <button class="snd" id="btnSnd">音 ON</button>
+  <button class="cancel" data-cancel>キャンセル</button>
+</section>
+
+<!-- ================= RESULT ================= -->
+<style>
+.rhead{background:var(--ai);color:#fff;padding:calc(env(safe-area-inset-top) + 26px) 20px 24px;text-align:center}
+.rhead .k{font-size:14px;opacity:.85}
+.rhead .total{font-size:clamp(72px,24vw,120px);font-weight:900;line-height:1;font-variant-numeric:tabular-nums}
+.rhead .total small{font-size:28px}
+.rhead .msg{font-size:17px;font-weight:700;margin-top:6px}
+.card{background:var(--card);border-radius:14px;padding:16px;margin-bottom:14px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) 52px;gap:4px 10px;align-items:center;margin-bottom:10px;font-size:14px}
+.row .bar{grid-column:1/-1;height:8px;border-radius:4px;background:#e4e6f0;overflow:hidden}
+.row .bar i{display:block;height:100%;background:var(--ai2)}
+.row .v{text-align:right;font-weight:900;font-variant-numeric:tabular-nums}
+.adv{margin:0;padding-left:1.2em;font-size:15px}.adv li{margin-bottom:6px}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.btns button{font-weight:900;padding:12px}
+.b1{background:var(--or);color:#fff}.b2{background:#dfe2f0;color:var(--ink)}
+</style>
+<section id="result" class="scr">
+  <div class="rhead">
+    <div class="k" id="rTitle">結果</div>
+    <div class="total"><span id="rTotal">0</span><small>%</small></div>
+    <div class="msg" id="rMsg"></div>
+  </div>
+  <div class="wrap">
+    <div class="card"><h2>部位ごとのシンクロ率</h2><div id="rJoints"></div></div>
+    <div class="card"><h2>次に意識するポイント</h2><ul class="adv" id="rAdv"></ul></div>
+    <div class="card"><h2>種目ごとのスコア</h2><div id="rSegs"></div></div>
+    <div class="btns"><button class="b1" id="btnRetry">もう一度</button><button class="b2" id="btnHome">種目一覧へ</button></div>
+    <p class="note">シンクロ率は、見本と自分の関節角度（肘・肩・股関節・膝・体幹の傾き）の一致度です。左右反転の動きも自動で判定します。</p>
+  </div>
+</section>
+
+<video id="camVid" playsinline muted autoplay style="display:none"></video>
+
+<script type="module">
+/* ====== 見本動画の設定（動画を差し替える場合はここを編集） ====== */
+const SEGMENTS = [
+ {id:1,title:"導入・立位バランス確認",time:"00:00-01:05",pts:["胸を高く保ち、背中をまっすぐに","鼻から息を吸って胸の位置をセット","足指まで接地し、ふくらはぎに頼らない"]},
+ {id:2,title:"立位・腕上げ＋肩甲骨前出し",time:"01:05-02:57",pts:["肩幅・つま先まっすぐ","帯を締めるようにお腹を凹ませる","重たくなってきたら肩甲骨を前に出す"]},
+ {id:3,title:"軸づくり・体側伸ばし",time:"02:57-04:03",pts:["頭上で腕を伸ばし、左右へ体側屈","脇の詰まりをチェック","肋骨・肩甲骨の上方伸長と足裏アーチ"]},
+ {id:4,title:"もも裏ストレッチ〜前屈",time:"04:03-05:26",pts:["つばめ姿勢：骨盤（臀部）を後ろへ引く","膝の曲げ伸ばしでもも裏を伸張","おへそを見ながら背中を丸めて前屈"]},
+ {id:5,title:"ふくらはぎ・アキレス腱",time:"05:26-06:08",pts:["股関節から後ろへ引く","かかとを床につけて10カウント","左右交互にふくらはぎを伸ばす"]},
+ {id:6,title:"四つ這い・肩甲骨寄せ＆丸め",time:"06:08-06:55",pts:["帯を締めるようにお腹を凹ませる","おへそを見ながら背中を丸める","肩甲骨を寄せる・開くを繰り返す"]},
+ {id:7,title:"四つ這い・片手上げ回旋（左右5回）",time:"06:55-09:12",pts:["右手・左膝／左手・右膝で対角支持","手と膝の間に体幹をまっすぐ保つ","頭を前に伸ばし、声を出して各5回"]},
+ {id:8,title:"プランク〜ダウンドッグ・足開閉",time:"09:12-09:49",pts:["肩の真下に手をつく","重たくなってきたら肩甲骨を前に出す","臀部を高く保ち、足開閉10回×2"]},
+ {id:9,title:"膝立ち・腕振り（鼻から10回）",time:"09:49-11:08",pts:["鼻から息を吸いながら10回","肘ではなく「肩・胸」から動かす","重たくなってきたら肩甲骨を前に出す"]},
+ {id:10,title:"サイドプランク（手5回・足5回）",time:"11:08-12:31",pts:["肩の真下に手をつき、一直線を保つ","鼻から息を吸い、胸の位置を高く","左右それぞれ手上げ5回・足上げ5回"]},
+ {id:11,title:"仰向け肘つき・お尻上げ＆足回し",time:"12:31-13:21",pts:["肘をついてお尻（臀部）を10秒キープ","片足上げ・横開き・外回し／内回し","お尻が落ちないよう体幹を安定"]},
+ {id:12,title:"仰向け座り・お尻上げタッチ10回",time:"13:21-14:38",pts:["猫背改善：鼻から吸って胸を開く","肩甲骨で支えてお尻（臀部）を上げる","対角の手と足をタッチ10回"]},
+ {id:13,title:"ワイドスタンス・前後ヒンジ",time:"14:38-15:32",pts:["足を大きく開き、つま先は外向き","背中をまっすぐ、床と平行まで倒す","股関節（臀部）から折り曲げる"]},
+ {id:14,title:"サイドランジ（左右交互10回）",time:"15:32-17:05",pts:["膝から横に流れず、骨盤から真下へ","お尻（臀部）を引いて重心を落とす","左右交互に10回ずつコントロール"]},
+ {id:15,title:"前後開脚〜かかとバランス＆体側",time:"17:05-18:31",pts:["前すね・後ろもも前をしっかり伸張","前足つま先を上げてハムストリングス","かかとバランスで左右に体側傾け"]},
+ {id:16,title:"片足立ちバランス（左右）",time:"18:31-20:16",pts:["もも前ストレッチ：かかとをお尻へ","膝抱え：ふくらはぎに頼らず高い位置","股関節から大きく開閉（左右）"]},
+ {id:17,title:"ワイドスクワット 200回",time:"20:16-24:25",pts:["肩幅・つま先まっすぐ","重たくなってきたら肩甲骨を前に出す","お尻（臀部）を引いて膝カックン"]},
+ {id:18,title:"クールダウン呼吸〜認知ジャンプ",time:"24:25-27:26",pts:["深呼吸で呼吸を整える","合図に合わせて「下・上・前後左右」","声と判断と身体を一致させる"]},
+ {id:19,title:"片足着地・クロス・腿上げ12回",time:"27:26-30:14",pts:["片足着地バランス：軸をブレさせない","3ステップジャンプ＆クロスモーション","腿上げ 左右12回でフィニッシュ"]},
+];
+const videoSrc = s => `videos/seg${String(s.id).padStart(2,'0')}.mp4`;
+const VISION = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
+const MODEL = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task";
+const STORE = "mrstc-excheck-v1";
+
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const show = id => document.querySelectorAll('.scr').forEach(s => s.classList.toggle('on', s.id === id));
+
+/* ---------- 記録 ---------- */
+const loadBest = () => { try { return JSON.parse(localStorage.getItem(STORE)) || {}; } catch { return {}; } };
+const saveBest = res => { try { const b = loadBest(); for (const [k,v] of Object.entries(res)) if (!(b[k] >= v)) b[k] = v; localStorage.setItem(STORE, JSON.stringify(b)); } catch {} };
+
+function renderHome() {
+  const best = loadBest();
+  $('segList').innerHTML = SEGMENTS.map((s,i) => `<button class="seg" data-i="${i}">
+    <span class="n">${String(s.id).padStart(2,'0')}</span>
+    <span><span class="t">${esc(s.title)}</span><br><span class="tm">${esc(s.time)}</span></span>
+    <span class="best">${best[s.id] != null ? `ベスト<b>${best[s.id]}%</b>` : '未実施'}</span></button>`).join('');
+}
+renderHome();
+
+/* ---------- 姿勢推定 ---------- */
+let camLm = null, vidLm = null, loading = null;
+async function initPose() {
+  if (loading) return loading;
+  loading = (async () => {
+    const { FilesetResolver, PoseLandmarker } = await import(`${VISION}/vision_bundle.mjs`);
+    const fs = await FilesetResolver.forVisionTasks(`${VISION}/wasm`);
+    const mk = async (n, delegate) => PoseLandmarker.createFromOptions(fs, { baseOptions:{ modelAssetPath: MODEL, delegate }, runningMode:'VIDEO', numPoses:n });
+    const make = async n => { try { return await mk(n,'GPU'); } catch { return await mk(n,'CPU'); } };
+    camLm = await make(1);
+    vidLm = await make(2);
+  })();
+  return loading;
+}
+
+const cam = $('camVid'), mv = $('modelVid');
+let stream = null;
+async function startCam() {
+  if (stream) return;
+  stream = await navigator.mediaDevices.getUserMedia({ video:{ facingMode:'user', width:{ideal:640}, height:{ideal:480} }, audio:false });
+  cam.srcObject = stream; await cam.play();
+}
+function stopCam() { if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; } }
+
+/* ---------- 角度計算 ---------- */
+const JOINTS = { lElbow:[11,13,15], rElbow:[12,14,16], lShoulder:[23,11,13], rShoulder:[24,12,14], lHip:[11,23,25], rHip:[12,24,26], lKnee:[23,25,27], rKnee:[24,26,28] };
+const SWAP = { lElbow:'rElbow', rElbow:'lElbow', lShoulder:'rShoulder', rShoulder:'lShoulder', lHip:'rHip', rHip:'lHip', lKnee:'rKnee', rKnee:'lKnee' };
+const GROUP = { lElbow:'肘', rElbow:'肘', lShoulder:'肩・腕の高さ', rShoulder:'肩・腕の高さ', lHip:'股関節', rHip:'股関節', lKnee:'膝', rKnee:'膝', trunk:'体幹の傾き' };
+const ADVICE = {
+  '肘':'肘の曲げ伸ばしを見本に合わせ、腕を最後までしっかり伸ばしましょう。',
+  '肩・腕の高さ':'腕を上げる高さと角度を見本にそろえましょう。肩甲骨から大きく動かすのがコツです。',
+  '股関節':'お尻（臀部）を後ろへ引き、股関節から曲げる意識を持ちましょう。',
+  '膝':'膝の曲げる深さを見本にそろえましょう。つま先と膝の向きも意識します。',
+  '体幹の傾き':'帯を締めるようにお腹を凹ませ、上体の傾きを見本に合わせましょう。'
+};
+const vis = p => (p.visibility ?? 1) > 0.5;
+function angles(lm, w, h) {
+  const P = i => ({ x: lm[i].x * w, y: lm[i].y * h, ok: vis(lm[i]) });
+  const out = {};
+  for (const [k,[a,b,c]] of Object.entries(JOINTS)) {
+    const A=P(a),B=P(b),C=P(c); if (!(A.ok&&B.ok&&C.ok)) continue;
+    const v1x=A.x-B.x,v1y=A.y-B.y,v2x=C.x-B.x,v2y=C.y-B.y;
+    const d=Math.hypot(v1x,v1y)*Math.hypot(v2x,v2y); if (!d) continue;
+    out[k] = Math.acos(Math.max(-1,Math.min(1,(v1x*v2x+v1y*v2y)/d))) * 180/Math.PI;
+  }
+  const s1=P(11),s2=P(12),h1=P(23),h2=P(24);
+  if (s1.ok&&s2.ok&&h1.ok&&h2.ok) { const dx=(s1.x+s2.x-h1.x-h2.x)/2, dy=(s1.y+s2.y-h1.y-h2.y)/2; out.trunk = Math.atan2(dx,-dy)*180/Math.PI; }
+  return out;
+}
+const swapA = a => { const o = {}; for (const [k,v] of Object.entries(a)) o[k==='trunk'?k:SWAP[k]] = k==='trunk' ? -v : v; return o; };
+function compare(u, m) {
+  let sum=0,n=0; const per={};
+  for (const k of Object.keys(u)) { if (m[k]==null) continue;
+    let d = Math.abs(u[k]-m[k]); if (k==='trunk') d = Math.min(d, 360-d);
+    const s = Math.max(0, 1 - d/70); per[k]=s; sum+=s; n++; }
+  return n >= 4 ? { s: sum/n, per } : null;
+}
+const bodyVisible = lm => lm && [0,11,12,23,24,27,28].every(i => vis(lm[i]) && lm[i].x>0.02 && lm[i].x<0.98 && lm[i].y>0.01 && lm[i].y<0.99);
+const handUp = lm => lm && ((vis(lm[15]) && lm[15].y < lm[0].y) || (vis(lm[16]) && lm[16].y < lm[0].y));
+
+/* ---------- 描画 ---------- */
+const BONES = [[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28],[27,31],[28,32],[0,11],[0,12]];
+function drawCam(cv, lm, cover) {
+  const vw = cam.videoWidth, vh = cam.videoHeight; if (!vw) return;
+  const r = cv.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio||1);
+  const W = Math.round(r.width*dpr), H = Math.round(r.height*dpr);
+  if (cv.width!==W || cv.height!==H) { cv.width=W; cv.height=H; }
+  const g = cv.getContext('2d');
+  const sc = Math.max(W/vw, H/vh), dw = vw*sc, dh = vh*sc, ox = (W-dw)/2, oy = (H-dh)/2;
+  g.save(); g.translate(W,0); g.scale(-1,1); g.drawImage(cam, ox, oy, dw, dh);
+  if (lm) {
+    const X = p => ox + p.x*dw, Y = p => oy + p.y*dh;
+    g.lineWidth = Math.max(2, W/120); g.strokeStyle = 'rgba(255,255,255,.95)';
+    for (const [a,b] of BONES) if (vis(lm[a]) && vis(lm[b])) { g.beginPath(); g.moveTo(X(lm[a]),Y(lm[a])); g.lineTo(X(lm[b]),Y(lm[b])); g.stroke(); }
+    for (let i=0;i<33;i++) if (vis(lm[i])) { g.fillStyle = i<11 ? '#ff9a2b' : (i%2 ? '#2be0e0' : '#ff9a2b'); g.beginPath(); g.arc(X(lm[i]),Y(lm[i]), Math.max(3,W/90), 0, 7); g.fill(); }
+  }
+  g.restore();
+}
+
+/* ---------- セッション ---------- */
+let queue = [], qi = 0, phase = 'idle', holdStart = 0, lastT = 0, frameNo = 0;
+let modelBuf = [], ema = 0, rec = {}, mode = 'all', muted = false;
+const ts = () => { const t = Math.max(lastT + 1, Math.round(performance.now())); lastT = t; return t; };
+
+function pickLargest(res) {
+  if (!res.landmarks?.length) return null;
+  let best=null, area=-1;
+  for (const lm of res.landmarks) { let x0=1,x1=0,y0=1,y1=0; for (const p of lm) { x0=Math.min(x0,p.x);x1=Math.max(x1,p.x);y0=Math.min(y0,p.y);y1=Math.max(y1,p.y); } const a=(x1-x0)*(y1-y0); if (a>area) { area=a; best=lm; } }
+  return best;
+}
+
+let running = false;
+function kick() { if (!running) { running = true; requestAnimationFrame(loop); } }
+function loop() {
+  if (phase === 'idle') { running = false; return; }
+  requestAnimationFrame(loop);
+  frameNo++;
+  let ulm = null;
+  if (camLm && cam.readyState >= 2) { try { ulm = camLm.detectForVideo(cam, ts()).landmarks?.[0] || null; } catch {} }
+  if (phase === 'setup') {
+    drawCam($('cvSetup'), ulm, true);
+    const ok = bodyVisible(ulm); $('frame').classList.toggle('ok', ok);
+    $('setupMsg').textContent = !camLm ? '姿勢推定を読み込み中…' : ok ? '手をあげるとスタートします' : '頭から足先まで画面に入るよう離れてください';
+    if (ok && handUp(ulm)) { holdStart ||= performance.now(); } else holdStart = 0;
+    const p = holdStart ? Math.min(1, (performance.now()-holdStart)/800) : 0;
+    $('holdBar').style.width = (p*100)+'%';
+    if (p >= 1) countdown();
+    return;
+  }
+  if (phase !== 'play') return;
+  drawCam($('cvInset'), ulm, true);
+  $('cvInset').classList.toggle('ok', !!ulm);
+  if (vidLm && !mv.paused && mv.readyState >= 2 && frameNo % 2 === 0) {
+    try { const m = pickLargest(vidLm.detectForVideo(mv, ts())); if (m) { modelBuf.push({ t: mv.currentTime, a: angles(m, mv.videoWidth, mv.videoHeight) }); } } catch {}
+  }
+  const now = mv.currentTime; modelBuf = modelBuf.filter(e => e.t > now - 1.6 && e.t <= now + .05);
+  if (ulm && modelBuf.length && !mv.paused) {
+    const ua = angles(ulm, cam.videoWidth, cam.videoHeight), us = swapA(ua);
+    let best = null;
+    for (const e of modelBuf) for (const c of [compare(ua, e.a), compare(us, e.a)]) if (c && (!best || c.s > best.s)) best = c;
+    if (best) {
+      const r = rec[queue[qi].id] ||= { sum:0, n:0, g:{} };
+      r.sum += best.s; r.n++;
+      for (const [k,v] of Object.entries(best.per)) { const gk = GROUP[k]; const gg = r.g[gk] ||= [0,0]; gg[0]+=v; gg[1]++; }
+      ema = ema ? ema*0.9 + best.s*0.1 : best.s;
+      if (frameNo % 6 === 0) { const v = Math.round(ema*100); $('hudScore').textContent = v; $('hudMeter').style.width = v+'%'; }
+    }
+  }
+}
+
+async function begin(list, m) {
+  queue = list; qi = 0; rec = {}; mode = m; ema = 0;
+  mv.muted = muted; mv.src = videoSrc(queue[0]);
+  mv.play().then(() => mv.pause()).catch(() => {});   // タップ操作内で再生を許可しておく
+  show('setup'); phase = 'setup'; holdStart = 0; $('count').classList.remove('on');
+  $('setupMsg').textContent = 'カメラを準備しています…';
+  try { await startCam(); } catch (e) {
+    $('setupMsg').textContent = 'カメラを使えません。ブラウザのカメラ許可と、HTTPSで開いているかを確認してください。'; return;
+  }
+  kick();
+  try { await initPose(); } catch (e) { $('setupMsg').textContent = '姿勢推定の読み込みに失敗しました。通信環境を確認して再度お試しください。'; }
+}
+
+function countdown() {
+  phase = 'count'; const el = $('count'); el.classList.add('on'); let n = 3; el.textContent = n;
+  const iv = setInterval(() => { n--; if (n > 0) el.textContent = n; else { clearInterval(iv); el.classList.remove('on'); startSeg(); } }, 1000);
+}
+
+function startSeg() {
+  const s = queue[qi];
+  show('play'); phase = 'play'; modelBuf = []; ema = 0;
+  $('hudName').textContent = `${String(s.id).padStart(2,'0')}｜${s.title}`;
+  $('hudScore').textContent = '--'; $('hudMeter').style.width = '0';
+  $('hudPts').innerHTML = '<b>【エクササイズポイント】</b><br>' + s.pts.map(p => '→ ' + esc(p)).join('<br>');
+  if (!mv.src.endsWith(videoSrc(s))) mv.src = videoSrc(s);
+  mv.currentTime = 0; mv.play().catch(() => { mv.muted = true; muted = true; $('btnSnd').textContent = '音 OFF'; mv.play(); });
+  kick();
+}
+
+mv.addEventListener('ended', () => {
+  if (phase !== 'play') return;
+  if (qi < queue.length - 1) {
+    qi++; const s = queue[qi]; mv.src = videoSrc(s); mv.load();
+    const it = $('inter'); $('interName').textContent = `${String(s.id).padStart(2,'0')}｜${s.title}`; it.classList.add('on');
+    let n = 5; $('interSec').textContent = `${n}秒後にスタート`;
+    const iv = setInterval(() => { n--; $('interSec').textContent = `${n}秒後にスタート`; if (n <= 0 || phase !== 'play') { clearInterval(iv); it.classList.remove('on'); if (phase === 'play') startSeg(); } }, 1000);
+  } else finish();
+});
+
+function finish() {
+  phase = 'idle'; mv.pause(); stopCam();
+  const ids = Object.keys(rec).filter(k => rec[k].n > 10);
+  if (!ids.length) { renderHome(); show('home'); return; }
+  const segScore = {}; let ts2=0, tn=0; const G = {};
+  for (const k of ids) { const r = rec[k]; segScore[k] = Math.round(r.sum/r.n*100); ts2 += r.sum; tn += r.n;
+    for (const [g,[a,b]] of Object.entries(r.g)) { const x = G[g] ||= [0,0]; x[0]+=a; x[1]+=b; } }
+  saveBest(segScore);
+  const total = Math.round(ts2/tn*100);
+  $('rTitle').textContent = mode === 'all' ? '通しチェック 結果' : `${String(queue[0].id).padStart(2,'0')}｜${queue[0].title}`;
+  $('rTotal').textContent = total;
+  $('rMsg').textContent = total >= 85 ? '見本とほぼ同じ動きです！' : total >= 70 ? 'よく合っています。あと一歩！' : total >= 55 ? '動きの形をもう少し見本に寄せましょう' : '見本をよく見て、大きく動いてみましょう';
+  const gs = Object.entries(G).map(([g,[a,b]]) => [g, Math.round(a/b*100)]).sort((x,y) => y[1]-x[1]);
+  const bar = (name, v) => `<div class="row"><span>${esc(name)}</span><span class="v">${v}%</span><span class="bar"><i style="width:${v}%"></i></span></div>`;
+  $('rJoints').innerHTML = gs.map(([g,v]) => bar(g,v)).join('');
+  $('rAdv').innerHTML = gs.slice(-2).reverse().map(([g]) => `<li><b>${esc(g)}</b>：${esc(ADVICE[g])}</li>`).join('');
+  $('rSegs').innerHTML = SEGMENTS.filter(s => segScore[s.id] != null).map(s => bar(`${String(s.id).padStart(2,'0')} ${s.title}`, segScore[s.id])).join('');
+  renderHome(); show('result'); scrollTo(0,0);
+}
+
+function cancel() {
+  const had = Object.values(rec).some(r => r.n > 10);
+  if (phase === 'play' && had) { finish(); return; }
+  phase = 'idle'; mv.pause(); stopCam(); $('inter').classList.remove('on'); renderHome(); show('home');
+}
+
+/* ---------- イベント ---------- */
+$('btnAll').addEventListener('click', () => begin(SEGMENTS.slice(), 'all'));
+$('segList').addEventListener('click', e => { const b = e.target.closest('.seg'); if (b) begin([SEGMENTS[+b.dataset.i]], 'one'); });
+document.querySelectorAll('[data-cancel]').forEach(b => b.addEventListener('click', cancel));
+$('btnSnd').addEventListener('click', () => { muted = !muted; mv.muted = muted; $('btnSnd').textContent = muted ? '音 OFF' : '音 ON'; });
+$('btnRetry').addEventListener('click', () => begin(mode === 'all' ? SEGMENTS.slice() : queue.slice(0,1), mode));
+$('btnHome').addEventListener('click', () => show('home'));
+initPose().catch(() => {});   // 先読み
+}
+</script>
+</body>
+</html>
