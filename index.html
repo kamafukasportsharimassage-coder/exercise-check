@@ -56,6 +56,12 @@ h2{font-size:18px;margin:8px 0 10px}
 .myact button{flex:1;background:none;color:var(--ai2);font-size:14px;font-weight:700;border-radius:0}
 .myact button+button{border-left:1px solid #eceef5}
 .myact .del{color:var(--ng)}
+.qsel{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.qsel button{background:var(--card);color:var(--ink);font-weight:900;padding:10px 6px;line-height:1.3;border:2px solid transparent}
+.qsel button small{display:block;font-weight:400;font-size:12px;color:var(--mut)}
+.qsel button.on{border-color:var(--ai2);color:var(--ai2)}
+#toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 14px);transform:translate(-50%,-150%);background:#111;color:#fff;font-size:14px;padding:10px 16px;border-radius:10px;z-index:50;transition:transform .3s;max-width:90vw}
+#toast.on{transform:translate(-50%,0)}
 .empty{background:var(--card);border-radius:12px;padding:14px;font-size:14px;color:var(--mut);margin:0 0 8px}
 </style>
 <section id="home" class="scr on">
@@ -80,6 +86,9 @@ h2{font-size:18px;margin:8px 0 10px}
     <p class="lead">トレーナーが実際に動いている様子をその場で撮影し、そのまま採点の見本にできます。撮影と同時に骨格データも記録します。</p>
     <div class="mybtns"><button class="b1" id="btnRec">● 見本を撮影する</button><label class="b2 filebtn">動画から追加<input type="file" accept="video/*" id="fileIn" hidden></label></div>
     <div id="myList"></div>
+    <h2 style="margin-top:26px">読み取り精度</h2>
+    <div class="qsel"><button data-q="auto">自動<small>おすすめ</small></button><button data-q="full">高精度<small>新しいスマホ向け</small></button><button data-q="lite">軽量<small>古いスマホ向け</small></button></div>
+    <p class="lead" style="margin-top:8px">「自動」は高精度で始め、スマホの処理が追いつかないときだけ軽量に切り替えます。</p>
     <p class="note">カメラ映像は端末内だけで処理され、外部に送信・保存されません。記録（ベストスコア）と撮影した見本は、この端末のブラウザ内に保存されます。別の端末で使うときは「書き出し」で動画を保存し、その端末で「動画から追加」してください。</p>
   </div>
 </section>
@@ -297,6 +306,7 @@ h2{font-size:18px;margin:8px 0 10px}
 </section>
 
 <video id="camVid" playsinline muted autoplay style="display:none"></video>
+<div id="toast" role="status"></div>
 
 <script type="module">
 /* ====== 見本動画の設定（動画を差し替える場合はここを編集） ====== */
@@ -324,7 +334,9 @@ const SEGMENTS = [
 const videoSrc = s => s.url || `videos/seg${String(s.id).padStart(2,'0')}.mp4`;
 const lab = s => s.custom ? s.title : `${String(s.id).padStart(2,'0')}｜${s.title}`;
 const VISION = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
-const MODEL = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task";
+const MODELS = { full: "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task",
+                 lite: "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task" };
+const QKEY = "mrstc-excheck-quality";
 const STORE = "mrstc-excheck-v1";
 
 {
@@ -369,22 +381,26 @@ async function renderMy() {
 }
 function customSeg(m) {
   urls[m.id] ||= URL.createObjectURL(m.blob);
-  return { id:m.id, custom:true, title:m.title, pts:m.pts || [], url:urls[m.id], timeline:m.timeline, mirror:m.mirror };
+  return { id:m.id, custom:true, title:m.title, pts:m.pts || [], url:urls[m.id], timeline:m.timeline, ang:m.ang || '2d', mirror:m.mirror };
 }
 renderHome(); renderMy();
 try { navigator.storage?.persist?.(); } catch {}
 
 /* ---------- 姿勢推定 ---------- */
-let camLm = null, vidLm = null, loading = null;
+let camLm = null, vidLm = null, loading = null, loadedModel = '';
+let quality = 'auto'; try { quality = localStorage.getItem(QKEY) || 'auto'; } catch {}
+let curModel = quality === 'lite' ? 'lite' : 'full';
 async function initPose() {
   if (loading) return loading;
+  const want = curModel;
   loading = (async () => {
     const { FilesetResolver, PoseLandmarker } = await import(`${VISION}/vision_bundle.mjs`);
     const fs = await FilesetResolver.forVisionTasks(`${VISION}/wasm`);
-    const mk = async (n, delegate) => PoseLandmarker.createFromOptions(fs, { baseOptions:{ modelAssetPath: MODEL, delegate }, runningMode:'VIDEO', numPoses:n });
+    const mk = async (n, delegate) => PoseLandmarker.createFromOptions(fs, { baseOptions:{ modelAssetPath: MODELS[want], delegate }, runningMode:'VIDEO', numPoses:n,
+      minPoseDetectionConfidence: 0.6, minPosePresenceConfidence: 0.6, minTrackingConfidence: 0.6 });
     const make = async n => { try { return await mk(n,'GPU'); } catch { return await mk(n,'CPU'); } };
-    camLm = await make(1);
-    vidLm = await make(2);
+    const a = await make(1), b = await make(2);
+    camLm = a; vidLm = b; loadedModel = want; perfN = 0; perfEma = 0;
   })();
   return loading;
 }
@@ -404,10 +420,50 @@ async function startCam(facing = 'user', audio = false, hi = false) {
 }
 function stopCam() { if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; camKey = ''; } try { wake?.release(); } catch {} wake = null; }
 
+/* ---------- 読み取り：3D骨格・ブレ補正・自動軽量化 ---------- */
+let perfEma = 0, perfN = 0, filters = {};
+function detect(lmk, src) {
+  const t0 = performance.now(); const r = lmk.detectForVideo(src, ts()); const dt = performance.now() - t0;
+  perfEma = perfN ? perfEma*0.95 + dt*0.05 : dt; perfN++;
+  if (quality === 'auto' && curModel === 'full' && perfN > 60 && perfEma > 55) downgrade();
+  return (r.landmarks || []).map((l, i) => { l.wl = r.worldLandmarks?.[i] || null; return l; });
+}
+function downgrade() {
+  curModel = 'lite'; const old = [camLm, vidLm]; camLm = vidLm = null; loading = null;
+  initPose().then(() => old.forEach(x => { try { x?.close(); } catch {} })).catch(() => {});
+  toast('動作を軽くするため「軽量モード」に切り替えました');
+}
+function setQuality(q) {
+  quality = q; try { localStorage.setItem(QKEY, q); } catch {}
+  curModel = q === 'lite' ? 'lite' : 'full';
+  if (loadedModel && loadedModel !== curModel) { const old = [camLm, vidLm]; camLm = vidLm = null; loading = null; old.forEach(x => { try { x?.close(); } catch {} }); }
+  initPose().catch(() => {});
+  document.querySelectorAll('[data-q]').forEach(b => b.classList.toggle('on', b.dataset.q === q));
+}
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast.id); toast.id = setTimeout(() => t.classList.remove('on'), 3500); }
+// One Euro フィルタ：止まっている時の震えは強く抑え、速い動きには遅れず追従する
+const OE = { mc: 1.2, beta: 6, dc: 1.0 };
+function smooth(key, lm) {
+  if (!lm) return null;
+  const t = performance.now() / 1000, wl = lm.wl;
+  const v = []; for (const p of lm) v.push(p.x, p.y); if (wl) for (const p of wl) v.push(p.x, p.y, p.z);
+  let st = filters[key];
+  if (!st || t - st.t > 0.5 || st.x.length !== v.length) { filters[key] = { t, x: v, d: v.map(() => 0) }; }
+  else {
+    const dt = Math.max(1e-3, t - st.t), a = c => 1 / (1 + 1 / (2 * Math.PI * c * dt)), ad = a(OE.dc);
+    for (let i = 0; i < v.length; i++) { const dx = (v[i] - st.x[i]) / dt; st.d[i] += ad * (dx - st.d[i]); st.x[i] += a(OE.mc + OE.beta * Math.abs(st.d[i])) * (v[i] - st.x[i]); }
+    st.t = t;
+  }
+  const x = filters[key].x;
+  const out = lm.map((p, i) => ({ x: x[2*i], y: x[2*i+1], z: p.z, visibility: p.visibility }));
+  if (wl) { const o = lm.length * 2; out.wl = wl.map((p, i) => ({ x: x[o+3*i], y: x[o+3*i+1], z: x[o+3*i+2], visibility: p.visibility })); }
+  return out;
+}
+
 /* ---------- 角度計算 ---------- */
 const JOINTS = { lElbow:[11,13,15], rElbow:[12,14,16], lShoulder:[23,11,13], rShoulder:[24,12,14], lHip:[11,23,25], rHip:[12,24,26], lKnee:[23,25,27], rKnee:[24,26,28] };
 const SWAP = { lElbow:'rElbow', rElbow:'lElbow', lShoulder:'rShoulder', rShoulder:'lShoulder', lHip:'rHip', rHip:'lHip', lKnee:'rKnee', rKnee:'lKnee' };
-const GROUP = { lElbow:'肘', rElbow:'肘', lShoulder:'肩・腕の高さ', rShoulder:'肩・腕の高さ', lHip:'股関節', rHip:'股関節', lKnee:'膝', rKnee:'膝', trunk:'体幹の傾き' };
+const GROUP = { lElbow:'肘', rElbow:'肘', lShoulder:'肩・腕の高さ', rShoulder:'肩・腕の高さ', lHip:'股関節', rHip:'股関節', lKnee:'膝', rKnee:'膝', trunk:'体幹の傾き', trunkF:'体幹の傾き' };
 const ADVICE = {
   '肘':'肘の曲げ伸ばしを見本に合わせ、腕を最後までしっかり伸ばしましょう。',
   '肩・腕の高さ':'腕を上げる高さと角度を見本にそろえましょう。肩甲骨から大きく動かすのがコツです。',
@@ -416,6 +472,24 @@ const ADVICE = {
   '体幹の傾き':'帯を締めるようにお腹を凹ませ、上体の傾きを見本に合わせましょう。'
 };
 const vis = p => (p.visibility ?? 1) > 0.5;
+// 3D（立体）の骨格で関節角度を計算。カメラに対して斜めでも角度が変わらない
+function angles3(lm) {
+  const W = lm.wl, out = {}; if (!W) return out;
+  const ok = i => vis(lm[i]);
+  for (const [k,[a,b,c]] of Object.entries(JOINTS)) {
+    if (!(ok(a)&&ok(b)&&ok(c))) continue;
+    const A=W[a],B=W[b],C=W[c], v1=[A.x-B.x,A.y-B.y,A.z-B.z], v2=[C.x-B.x,C.y-B.y,C.z-B.z];
+    const d = Math.hypot(...v1) * Math.hypot(...v2); if (!d) continue;
+    out[k] = Math.acos(Math.max(-1, Math.min(1, (v1[0]*v2[0]+v1[1]*v2[1]+v1[2]*v2[2]) / d))) * 180/Math.PI;
+  }
+  if (ok(11)&&ok(12)&&ok(23)&&ok(24)) {
+    const dx=(W[11].x+W[12].x-W[23].x-W[24].x)/2, dy=(W[11].y+W[12].y-W[23].y-W[24].y)/2, dz=(W[11].z+W[12].z-W[23].z-W[24].z)/2;
+    out.trunk = Math.atan2(dx, -dy) * 180/Math.PI;    // 左右の傾き
+    out.trunkF = Math.atan2(-dz, -dy) * 180/Math.PI;  // 前後の傾き
+  }
+  return out;
+}
+const angOf = (lm, w, h, mode) => mode === '3d' && lm.wl ? angles3(lm) : angles(lm, w, h);
 function angles(lm, w, h) {
   const P = i => ({ x: lm[i].x * w, y: lm[i].y * h, ok: vis(lm[i]) });
   const out = {};
@@ -429,11 +503,11 @@ function angles(lm, w, h) {
   if (s1.ok&&s2.ok&&h1.ok&&h2.ok) { const dx=(s1.x+s2.x-h1.x-h2.x)/2, dy=(s1.y+s2.y-h1.y-h2.y)/2; out.trunk = Math.atan2(dx,-dy)*180/Math.PI; }
   return out;
 }
-const swapA = a => { const o = {}; for (const [k,v] of Object.entries(a)) o[k==='trunk'?k:SWAP[k]] = k==='trunk' ? -v : v; return o; };
+const swapA = a => { const o = {}; for (const [k,v] of Object.entries(a)) { if (k === 'trunk') o.trunk = -v; else if (k === 'trunkF') o.trunkF = v; else o[SWAP[k]] = v; } return o; };
 function compare(u, m) {
   let sum=0,n=0; const per={};
   for (const k of Object.keys(u)) { if (m[k]==null) continue;
-    let d = Math.abs(u[k]-m[k]); if (k==='trunk') d = Math.min(d, 360-d);
+    let d = Math.abs(u[k]-m[k]); if (k.startsWith('trunk')) d = Math.min(d, 360-d);
     const s = Math.max(0, 1 - d/70); per[k]=s; sum+=s; n++; }
   return n >= 4 ? { s: sum/n, per } : null;
 }
@@ -476,10 +550,10 @@ let queue = [], qi = 0, phase = 'idle', holdStart = 0, lastT = 0, frameNo = 0;
 let modelBuf = [], ema = 0, rec = {}, mode = 'all', muted = false;
 const ts = () => { const t = Math.max(lastT + 1, Math.round(performance.now())); lastT = t; return t; };
 
-function pickLargest(res) {
-  if (!res.landmarks?.length) return null;
+function pickLargest(list) {
+  if (!list?.length) return null;
   let best=null, area=-1;
-  for (const lm of res.landmarks) { let x0=1,x1=0,y0=1,y1=0; for (const p of lm) { x0=Math.min(x0,p.x);x1=Math.max(x1,p.x);y0=Math.min(y0,p.y);y1=Math.max(y1,p.y); } const a=(x1-x0)*(y1-y0); if (a>area) { area=a; best=lm; } }
+  for (const lm of list) { let x0=1,x1=0,y0=1,y1=0; for (const p of lm) { x0=Math.min(x0,p.x);x1=Math.max(x1,p.x);y0=Math.min(y0,p.y);y1=Math.max(y1,p.y); } const a=(x1-x0)*(y1-y0); if (a>area) { area=a; best=lm; } }
   return best;
 }
 
@@ -490,7 +564,7 @@ function loop() {
   requestAnimationFrame(loop);
   frameNo++;
   let ulm = null;
-  if (camLm && cam.readyState >= 2 && !phase.startsWith('live')) { try { ulm = camLm.detectForVideo(cam, ts()).landmarks?.[0] || null; } catch {} }
+  if (camLm && cam.readyState >= 2 && !phase.startsWith('live')) { try { ulm = smooth('user', detect(camLm, cam)[0] || null); } catch {} }
   if (phase === 'setup') {
     drawCam($('cvSetup'), ulm, true);
     const ok = bodyVisible(ulm); $('frame').classList.toggle('ok', ok);
@@ -507,7 +581,7 @@ function loop() {
     const ok = bodyVisible(ulm); $('frame2').classList.toggle('ok', ok);
     if (phase === 'recording') {
       const t = (performance.now() - recStart) / 1000;
-      if (ulm && frameNo % 2 === 0) { const a = angles(ulm, cam.videoWidth, cam.videoHeight); for (const k in a) a[k] = Math.round(a[k]); timeline.push({ t: Math.round(t*100)/100, a }); }
+      if (ulm && frameNo % 2 === 0) { const a = angOf(ulm, cam.videoWidth, cam.videoHeight, '3d'); for (const k in a) a[k] = Math.round(a[k]); timeline.push({ t: Math.round(t*100)/100, a }); }
       if (frameNo % 10 === 0) { $('recTime').textContent = fmtT(t); $('recMsg').textContent = ok ? '撮影中：全身が映っています' : '撮影中：全身が画面に入るように'; }
       return;
     }
@@ -521,18 +595,18 @@ function loop() {
   if (phase !== 'play') return;
   drawCam($('cvInset'), ulm, true);
   $('cvInset').classList.toggle('ok', !!ulm);
-  const now = mv.currentTime, tl = queue[qi].timeline;
+  const now = mv.currentTime, tl = queue[qi].timeline, amode = tl ? (queue[qi].ang || '2d') : '3d';
   if (tl) {   // 撮影時に記録した骨格データを使う（見本動画の推定は不要）
     let lo = 0, hi = tl.length; while (lo < hi) { const mid = (lo+hi) >> 1; if (tl[mid].t <= now - 1.6) lo = mid + 1; else hi = mid; }
     modelBuf = []; for (let i = lo; i < tl.length && tl[i].t <= now + .05; i++) modelBuf.push(tl[i]);
   } else {
     if (vidLm && !mv.paused && mv.readyState >= 2 && frameNo % 2 === 0) {
-      try { const m = pickLargest(vidLm.detectForVideo(mv, ts())); if (m) { modelBuf.push({ t: mv.currentTime, a: angles(m, mv.videoWidth, mv.videoHeight) }); } } catch {}
+      try { const m = smooth('model', pickLargest(detect(vidLm, mv))); if (m) { modelBuf.push({ t: mv.currentTime, a: angOf(m, mv.videoWidth, mv.videoHeight, '3d') }); } } catch {}
     }
     modelBuf = modelBuf.filter(e => e.t > now - 1.6 && e.t <= now + .05);
   }
   if (ulm && modelBuf.length && !mv.paused) {
-    const ua = angles(ulm, cam.videoWidth, cam.videoHeight), us = swapA(ua);
+    const ua = angOf(ulm, cam.videoWidth, cam.videoHeight, amode), us = swapA(ua);
     let best = null;
     for (const e of modelBuf) for (const c of [compare(ua, e.a), compare(us, e.a)]) if (c && (!best || c.s > best.s)) best = c;
     if (best) {
@@ -551,7 +625,8 @@ async function begin(list, m) {
   mv.play().then(() => mv.pause()).catch(() => {});   // タップ操作内で再生を許可しておく
   show('setup'); phase = 'setup'; holdStart = 0; $('count').classList.remove('on');
   $('setupMsg').textContent = 'カメラを準備しています…';
-  try { await startCam('user', false, false); } catch (e) {
+  filters = {};
+  try { await startCam('user', false, true); } catch (e) {
     $('setupMsg').textContent = 'カメラを使えません。ブラウザのカメラ許可と、HTTPSで開いているかを確認してください。'; return;
   }
   kick();
@@ -565,7 +640,7 @@ function countdown(el, next) {
 
 function startSeg() {
   const s = queue[qi];
-  show('play'); phase = 'play'; modelBuf = []; ema = 0;
+  show('play'); phase = 'play'; modelBuf = []; ema = 0; delete filters.model;
   $('hudName').textContent = lab(s);
   mv.classList.toggle('mir', !!s.mirror);
   $('hudScore').textContent = '--'; $('hudMeter').style.width = '0';
@@ -622,7 +697,7 @@ let trainerSide = 'L', liveStart = 0, trainerBuf = [], liveFacing = 'environment
 const LIVE = { id:'live', custom:true, title:'ライブチェック（トレーナーと一緒に）', pts:[] };
 const hipX = lm => { const x = (lm[23].x + lm[24].x) / 2; return camMirror ? 1 - x : x; };   // 画面で見た左右
 async function openLive() {
-  show('liveScr'); phase = 'live-ready'; rec = {}; queue = [LIVE]; qi = 0; mode = 'one'; ema = 0; trainerBuf = [];
+  show('liveScr'); phase = 'live-ready'; rec = {}; filters = {}; queue = [LIVE]; qi = 0; mode = 'one'; ema = 0; trainerBuf = [];
   $('lGuide').style.display = ''; $('btnLiveGo').classList.remove('on'); $('liveTime').textContent = '00:00'; $('liveScore').textContent = '--'; $('liveMeter').style.width = '0';
   $('liveMsg').textContent = 'カメラを準備しています…';
   try { await startCam(liveFacing, true, true); } catch { $('liveMsg').textContent = 'カメラを使えません。ブラウザのカメラ・マイク許可を確認してください。'; return; }
@@ -630,10 +705,11 @@ async function openLive() {
 }
 function liveFrame() {
   let ppl = [];
-  if (vidLm && cam.readyState >= 2) { try { ppl = vidLm.detectForVideo(cam, ts()).landmarks || []; } catch {} }
+  if (vidLm && cam.readyState >= 2) { try { ppl = detect(vidLm, cam); } catch {} }
   ppl = ppl.slice().sort((a,b) => hipX(a) - hipX(b));
   let tr = null, cl = null;
-  if (ppl.length >= 2) { [tr, cl] = trainerSide === 'L' ? [ppl[0], ppl[ppl.length-1]] : [ppl[ppl.length-1], ppl[0]]; }
+  if (ppl.length >= 2) { [tr, cl] = trainerSide === 'L' ? [ppl[0], ppl[ppl.length-1]] : [ppl[ppl.length-1], ppl[0]]; tr = smooth('tr', tr); cl = smooth('cl', cl); }
+  else if (ppl.length === 1) ppl = [smooth('one', ppl[0])];
   const people = []; if (tr) people.push({ lm: tr, col:'#ff9a2b', label:'トレーナー' }); if (cl) people.push({ lm: cl, col:'#2be0e0', label:'クライアント' });
   if (ppl.length === 1) people.push({ lm: ppl[0], col:'#ffffff', label:'もう1人入ってください' });
   drawCam($('cvLive'), null, true, people);
@@ -643,9 +719,9 @@ function liveFrame() {
   const now = (performance.now() - liveStart) / 1000;
   if (frameNo % 10 === 0) { $('liveTime').textContent = fmtT(now); $('liveMsg').textContent = both ? 'チェック中' : '2人とも映るようにしてください'; }
   if (!both) return;
-  trainerBuf.push({ t: now, a: angles(tr, cam.videoWidth, cam.videoHeight) });
+  trainerBuf.push({ t: now, a: angOf(tr, cam.videoWidth, cam.videoHeight, '3d') });
   trainerBuf = trainerBuf.filter(e => e.t > now - 1.6);
-  const ua = angles(cl, cam.videoWidth, cam.videoHeight), us = swapA(ua);
+  const ua = angOf(cl, cam.videoWidth, cam.videoHeight, '3d'), us = swapA(ua);
   let best = null;
   for (const e of trainerBuf) for (const c of [compare(ua, e.a), compare(us, e.a)]) if (c && (!best || c.s > best.s)) best = c;
   if (!best) return;
@@ -754,7 +830,7 @@ function startRecording() {
   recorder.onstop = () => {
     if (discardRec) return;
     const type = recorder.mimeType || mimeType || 'video/webm';
-    pending = { rec: true, blob: new Blob(chunks, { type }), mime: type, timeline: timeline.length > 20 ? timeline : null, mirror: facing === 'user', dur: (performance.now() - recStart) / 1000 };
+    pending = { rec: true, ang: '3d', blob: new Blob(chunks, { type }), mime: type, timeline: timeline.length > 20 ? timeline : null, mirror: facing === 'user', dur: (performance.now() - recStart) / 1000 };
     stopCam(); openSave();
   };
   recorder.start(1000); recStart = performance.now(); phase = 'recording';
@@ -781,7 +857,7 @@ $('prev').addEventListener('loadedmetadata', e => { if (pending && !pending.dur 
 $('saveForm').addEventListener('submit', async e => {
   e.preventDefault(); if (!pending) return;
   const m = { id: 'c' + Date.now(), title: $('fTitle').value.trim() || '見本', pts: [...document.querySelectorAll('#saveForm .pt')].map(i => i.value.trim()).filter(Boolean),
-    date: Date.now(), dur: pending.dur, mirror: pending.mirror, timeline: pending.timeline, blob: pending.blob, mime: pending.mime };
+    date: Date.now(), dur: pending.dur, mirror: pending.mirror, timeline: pending.timeline, ang: pending.ang || '2d', blob: pending.blob, mime: pending.mime };
   try { await tx('readwrite', st => st.put(m)); } catch { alert('保存できませんでした。端末の空き容量を確認してください。'); return; }
   closeSave(); await renderMy(); show('home'); $('myHead').scrollIntoView();
 });
@@ -802,6 +878,7 @@ document.querySelectorAll('[data-cancel]').forEach(b => b.addEventListener('clic
 $('btnSnd').addEventListener('click', () => { muted = !muted; mv.muted = muted; $('btnSnd').textContent = muted ? '音 OFF' : '音 ON'; });
 $('btnRetry').addEventListener('click', () => queue[0]?.id === 'live' ? openLive() : begin(mode === 'all' ? SEGMENTS.slice() : queue.slice(0,1), mode));
 $('btnHome').addEventListener('click', () => show('home'));
+document.querySelectorAll('[data-q]').forEach(b => { b.classList.toggle('on', b.dataset.q === quality); b.addEventListener('click', () => setQuality(b.dataset.q)); });
 initPose().catch(() => {});   // 先読み
 }
 </script>
