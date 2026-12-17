@@ -31,7 +31,11 @@ button:focus-visible{outline:3px solid var(--or);outline-offset:2px}
 .hero{background:var(--ai);color:#fff;padding:calc(env(safe-area-inset-top) + 28px) 20px 26px}
 .hero h1{margin:0 0 6px;font-size:clamp(28px,7vw,44px);line-height:1.1;font-weight:900}
 .hero p{margin:0;opacity:.85;font-size:15px}
-.allbtn{margin-top:18px;width:100%;background:var(--or);color:#fff;font-weight:900;font-size:19px;padding:14px;display:flex;justify-content:space-between;align-items:center}
+.prog{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:16px}
+.prog button{background:rgba(255,255,255,.12);color:#fff;font-weight:900;font-size:16px;padding:10px 8px;line-height:1.3;border:2px solid rgba(255,255,255,.25)}
+.prog button small{display:block;font-weight:400;font-size:12px;opacity:.85}
+.prog button.on{background:#fff;color:var(--ai);border-color:#fff}
+.allbtn{margin-top:12px;width:100%;background:var(--or);color:#fff;font-weight:900;font-size:19px;padding:14px;display:flex;justify-content:space-between;align-items:center}
 .allbtn small{font-weight:700;font-size:13px;opacity:.9}
 .wrap{max-width:760px;margin:0 auto;padding:18px 16px 40px}
 .how{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:18px}
@@ -68,6 +72,10 @@ h2{font-size:18px;margin:8px 0 10px}
   <div class="hero">
     <h1>エクササイズチェック</h1>
     <p>見本動画に合わせて動くと、カメラが姿勢を読み取って「シンクロ率」を採点します。</p>
+    <div class="prog" role="radiogroup" aria-label="見本の選択">
+      <button data-prog="p1" role="radio">見本1<small>解説テロップ付き</small></button>
+      <button data-prog="p2" role="radio">見本2<small>映像のみ（テロップなし）</small></button>
+    </div>
     <button class="allbtn" id="btnAll">通しで行う（全19種目）<small>約30分 ▶</small></button>
   </div>
   <div class="wrap">
@@ -331,8 +339,13 @@ const SEGMENTS = [
  {id:18,title:"クールダウン呼吸〜認知ジャンプ",time:"24:25-27:26",pts:["深呼吸で呼吸を整える","合図に合わせて「下・上・前後左右」","声と判断と身体を一致させる"]},
  {id:19,title:"片足着地・クロス・腿上げ12回",time:"27:26-30:14",pts:["片足着地バランス：軸をブレさせない","3ステップジャンプ＆クロスモーション","腿上げ 左右12回でフィニッシュ"]},
 ];
-const videoSrc = s => s.url || `videos/seg${String(s.id).padStart(2,'0')}.mp4`;
-const lab = s => s.custom ? s.title : `${String(s.id).padStart(2,'0')}｜${s.title}`;
+const PROGRAMS = { p1: { name:'見本1（解説テロップ付き）', dir:'videos' }, p2: { name:'見本2（映像のみ）', dir:'videos2' } };
+let prog = 'p1'; try { prog = PROGRAMS[localStorage.getItem('mrstc-excheck-prog')] ? localStorage.getItem('mrstc-excheck-prog') : 'p1'; } catch {}
+const pad = n => String(n).padStart(2,'0');
+const bestKey = id => prog === 'p1' ? id : `${prog}-${id}`;   // 見本1は従来の記録をそのまま使う
+const segObj = s => ({ ...s, num: s.id, id: bestKey(s.id), dir: PROGRAMS[prog].dir, prog });
+const videoSrc = s => s.url || `${s.dir || 'videos'}/seg${pad(s.num ?? s.id)}.mp4`;
+const lab = s => s.custom ? s.title : `${pad(s.num ?? s.id)}｜${s.title}`;
 const VISION = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
 const MODELS = { full: "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task",
                  lite: "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task" };
@@ -353,7 +366,8 @@ function renderHome() {
   $('segList').innerHTML = SEGMENTS.map((s,i) => `<button class="seg" data-i="${i}">
     <span class="n">${String(s.id).padStart(2,'0')}</span>
     <span><span class="t">${esc(s.title)}</span><br><span class="tm">${esc(s.time)}</span></span>
-    <span class="best">${best[s.id] != null ? `ベスト<b>${best[s.id]}%</b>` : '未実施'}</span></button>`).join('');
+    <span class="best">${best[bestKey(s.id)] != null ? `ベスト<b>${best[bestKey(s.id)]}%</b>` : '未実施'}</span></button>`).join('');
+  document.querySelectorAll('[data-prog]').forEach(b => { const on = b.dataset.prog === prog; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
 }
 
 /* ---------- マイ見本（IndexedDB） ---------- */
@@ -673,7 +687,7 @@ function finish() {
   const total = Math.round(ts2/tn*100);
   if (wasLive) stopLiveRec(total);
   stopCam();
-  $('rTitle').textContent = mode === 'all' ? '通しチェック 結果' : lab(queue[0]);
+  $('rTitle').textContent = mode === 'all' ? `通しチェック 結果｜${PROGRAMS[queue[0].prog]?.name || ''}` : lab(queue[0]);
   $('rTotal').textContent = total;
   $('rMsg').textContent = total >= 85 ? '見本とほぼ同じ動きです！' : total >= 70 ? 'よく合っています。あと一歩！' : total >= 55 ? '動きの形をもう少し見本に寄せましょう' : '見本をよく見て、大きく動いてみましょう';
   const gs = Object.entries(G).map(([g,[a,b]]) => [g, Math.round(a/b*100)]).sort((x,y) => y[1]-x[1]);
@@ -872,11 +886,12 @@ $('myList').addEventListener('click', async e => {
 });
 
 /* ---------- イベント ---------- */
-$('btnAll').addEventListener('click', () => begin(SEGMENTS.slice(), 'all'));
-$('segList').addEventListener('click', e => { const b = e.target.closest('.seg'); if (b) begin([SEGMENTS[+b.dataset.i]], 'one'); });
+$('btnAll').addEventListener('click', () => begin(SEGMENTS.map(segObj), 'all'));
+$('segList').addEventListener('click', e => { const b = e.target.closest('.seg'); if (b) begin([segObj(SEGMENTS[+b.dataset.i])], 'one'); });
+document.querySelectorAll('[data-prog]').forEach(b => b.addEventListener('click', () => { prog = b.dataset.prog; try { localStorage.setItem('mrstc-excheck-prog', prog); } catch {} renderHome(); }));
 document.querySelectorAll('[data-cancel]').forEach(b => b.addEventListener('click', cancel));
 $('btnSnd').addEventListener('click', () => { muted = !muted; mv.muted = muted; $('btnSnd').textContent = muted ? '音 OFF' : '音 ON'; });
-$('btnRetry').addEventListener('click', () => queue[0]?.id === 'live' ? openLive() : begin(mode === 'all' ? SEGMENTS.slice() : queue.slice(0,1), mode));
+$('btnRetry').addEventListener('click', () => queue[0]?.id === 'live' ? openLive() : begin(mode === 'all' ? queue.slice() : queue.slice(0,1), mode));
 $('btnHome').addEventListener('click', () => show('home'));
 document.querySelectorAll('[data-q]').forEach(b => { b.classList.toggle('on', b.dataset.q === quality); b.addEventListener('click', () => setQuality(b.dataset.q)); });
 initPose().catch(() => {});   // 先読み
