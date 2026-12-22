@@ -87,8 +87,9 @@ h2{font-size:18px;margin:8px 0 10px}
     <h2>種目を選んで行う</h2>
     <div id="segList"></div>
     <h2 id="liveHead" style="margin-top:26px">ライブチェック（トレーナーと一緒に）</h2>
-    <p class="lead">トレーナーとクライアントが並んでカメラに映り、トレーナーの動きを見本にして、クライアントの動きをその場で採点します。</p>
+    <p class="lead">トレーナーとクライアントが並んでカメラに映り、トレーナーの動きを見本にして、クライアントの動きをその場で採点します。グループチェックでは、クライアント最大5人を同時に採点します。</p>
     <button class="allbtn" id="btnLive" style="margin:0 0 8px;background:var(--ai)">ライブチェックを始める<small>2人同時 ▶</small></button>
+    <button class="allbtn" id="btnGroup" style="margin:0 0 8px;background:#2f8f5b">グループチェック<small>トレーナー1人＋最大5人 ▶</small></button>
     <label class="allbtn filebtn" style="margin:0 0 8px;background:#fff;color:var(--ai);border:2px solid var(--ai);cursor:pointer">動画から採点する<small>2人が映った動画 ▶</small><input type="file" accept="video/*" id="liveFileIn" hidden></label>
     <div id="liveList"></div>
     <h2 id="myHead" style="margin-top:26px">マイ見本（トレーナー撮影）</h2>
@@ -187,7 +188,7 @@ h2{font-size:18px;margin:8px 0 10px}
 <section id="liveScr" class="scr full">
   <canvas id="cvLive"></canvas>
   <div class="rtop"><div><b id="liveMsg">カメラを準備しています…</b><br><span class="rtime" id="liveTime" style="font-size:18px">00:00</span></div>
-    <div class="lhud"><div class="lb">クライアントのシンクロ率</div><div class="sc"><span id="liveScore">--</span><small>%</small></div></div></div>
+    <div class="lhud"><div class="lb" id="liveLb">クライアントのシンクロ率</div><div class="sc"><span id="liveScore">--</span><small>%</small></div></div></div>
   <div class="lmeter"><i id="liveMeter"></i></div>
   <div class="lguide" id="lGuide">
     <div class="big">トレーナーとクライアントが<br>並んで全身を映す</div>
@@ -195,8 +196,8 @@ h2{font-size:18px;margin:8px 0 10px}
   </div>
   <div class="count" id="count3" style="z-index:6"></div>
   <div class="lbar">
-    <div class="cap">トレーナーの位置（画面で見て）</div>
-    <div class="side"><button id="sideL" class="on">◀ 左がトレーナー</button><button id="sideR">右がトレーナー ▶</button></div>
+    <div class="cap">トレーナーの位置（画面で見て）・画面の人をタップしても指定できます</div>
+    <div class="side"><button id="sideL" class="on">◀ 左端がトレーナー</button><button id="sideR">右端がトレーナー ▶</button></div>
     <div class="row3">
       <button class="sm" id="btnFlip2">カメラ切替</button>
       <button class="recbtn" id="btnLiveGo" aria-label="開始"><i></i></button>
@@ -308,7 +309,7 @@ h2{font-size:18px;margin:8px 0 10px}
       <div class="btns" style="margin-top:10px"><button class="b1" id="rLiveDl" type="button">書き出し（端末に保存）</button><button class="b2" id="rLiveDel" type="button">録画を削除</button></div></div>
     <div class="card"><h2>部位ごとのシンクロ率</h2><div id="rJoints"></div></div>
     <div class="card"><h2>次に意識するポイント</h2><ul class="adv" id="rAdv"></ul></div>
-    <div class="card"><h2>種目ごとのスコア</h2><div id="rSegs"></div></div>
+    <div class="card"><h2 id="rSegsHead">種目ごとのスコア</h2><div id="rSegs"></div></div>
     <div class="btns"><button class="b1" id="btnRetry">もう一度</button><button class="b2" id="btnHome">種目一覧へ</button></div>
     <p class="note">シンクロ率は、見本と自分の関節角度（肘・肩・股関節・膝・体幹の傾き）の一致度です。左右反転の動きも自動で判定します。</p>
   </div>
@@ -415,7 +416,7 @@ async function initPose() {
     const mk = async (n, delegate) => PoseLandmarker.createFromOptions(fs, { baseOptions:{ modelAssetPath: MODELS[want], delegate }, runningMode:'VIDEO', numPoses:n,
       minPoseDetectionConfidence: 0.6, minPosePresenceConfidence: 0.6, minTrackingConfidence: 0.6 });
     const make = async n => { try { return await mk(n,'GPU'); } catch { return await mk(n,'CPU'); } };
-    const a = await make(1), b = await make(2);
+    const a = await make(1), b = await make(6);
     camLm = a; vidLm = b; loadedModel = want; perfN = 0; perfEma = 0;
   })();
   return loading;
@@ -532,7 +533,7 @@ const handUp = lm => lm && ((vis(lm[15]) && lm[15].y < lm[0].y) || (vis(lm[16]) 
 
 /* ---------- 描画 ---------- */
 const BONES = [[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28],[27,31],[28,32],[0,11],[0,12]];
-let drawSrc = null;   // 描画元（通常はカメラ、動画採点のときは動画）
+let drawSrc = null, drawMap = null;   // 描画元（通常はカメラ、動画採点のときは動画）
 function drawCam(cv, lm, cover, people) {
   const src = drawSrc || cam, vw = src.videoWidth, vh = src.videoHeight; if (!vw) return;
   const r = cv.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio||1);
@@ -540,6 +541,7 @@ function drawCam(cv, lm, cover, people) {
   if (cv.width!==W || cv.height!==H) { cv.width=W; cv.height=H; }
   const g = cv.getContext('2d');
   const sc = Math.max(W/vw, H/vh), dw = vw*sc, dh = vh*sc, ox = (W-dw)/2, oy = (H-dh)/2;
+  if (cv.id === 'cvLive') drawMap = { ox, oy, dw, dh, W, dpr };
   g.save(); if (camMirror) { g.translate(W,0); g.scale(-1,1); } g.drawImage(src, ox, oy, dw, dh);
   for (const pp of people || []) {
     const L = pp.lm, X = p => ox + p.x*dw, Y = p => oy + p.y*dh;
@@ -637,6 +639,7 @@ function loop() {
 }
 
 async function begin(list, m) {
+  liveCtx = null;
   queue = list; qi = 0; rec = {}; mode = m; ema = 0;
   mv.muted = muted; mv.src = videoSrc(queue[0]);
   mv.play().then(() => mv.pause()).catch(() => {});   // タップ操作内で再生を許可しておく
@@ -686,75 +689,132 @@ function finish() {
   const segScore = {}; let ts2=0, tn=0; const G = {};
   for (const k of ids) { const r = rec[k]; segScore[k] = Math.round(r.sum/r.n*100); ts2 += r.sum; tn += r.n;
     for (const [g,[a,b]] of Object.entries(r.g)) { const x = G[g] ||= [0,0]; x[0]+=a; x[1]+=b; } }
-  saveBest(segScore);
+  if (!wasLive) saveBest(segScore);
   const total = Math.round(ts2/tn*100);
   if (wasLive) stopLiveRec(total);
   if (liveFile) fv.pause();
   stopCam();
-  $('rTitle').textContent = mode === 'all' ? `通しチェック 結果｜${PROGRAMS[queue[0].prog]?.name || ''}` : lab(queue[0]);
+  $('rTitle').textContent = wasLive ? liveTitle : mode === 'all' ? `通しチェック 結果｜${PROGRAMS[queue[0].prog]?.name || ''}` : lab(queue[0]);
   $('rTotal').textContent = total;
   $('rMsg').textContent = total >= 85 ? '見本とほぼ同じ動きです！' : total >= 70 ? 'よく合っています。あと一歩！' : total >= 55 ? '動きの形をもう少し見本に寄せましょう' : '見本をよく見て、大きく動いてみましょう';
   const gs = Object.entries(G).map(([g,[a,b]]) => [g, Math.round(a/b*100)]).sort((x,y) => y[1]-x[1]);
   const bar = (name, v) => `<div class="row"><span>${esc(name)}</span><span class="v">${v}%</span><span class="bar"><i style="width:${v}%"></i></span></div>`;
   $('rJoints').innerHTML = gs.map(([g,v]) => bar(g,v)).join('');
   $('rAdv').innerHTML = gs.slice(-2).reverse().map(([g]) => `<li><b>${esc(g)}</b>：${esc(ADVICE[g])}</li>`).join('');
-  $('rSegs').innerHTML = queue.filter(s => segScore[s.id] != null).map(s => bar(lab(s), segScore[s.id])).join('');
+  const weak = k => { const e = Object.entries(rec[k]?.g || {}).map(([g,[a,b]]) => [g, a/b]).sort((x,y) => x[1]-y[1])[0]; return e ? `（苦手：${e[0]} ${Math.round(e[1]*100)}%）` : ''; };
+  $('rSegsHead').textContent = wasLive ? 'クライアントごとのスコア' : '種目ごとのスコア';
+  $('rSegs').innerHTML = queue.filter(s => segScore[s.id] != null).map(s => bar(wasLive ? `${lab(s)}${weak(s.id)}` : lab(s), segScore[s.id])).join('');
   renderHome(); renderMy(); show('result'); scrollTo(0,0);
 }
 
 function cancel() {
-  if (phase.startsWith('live')) { if (phase === 'live' && rec.live?.n > 10) { finish(); return; } if (liveRec) { try { liveRec.stop(); } catch {} liveRec = null; } phase = 'idle'; exitLiveFile(); stopCam(); show('home'); return; }
+  if (phase.startsWith('live')) { if (phase === 'live' && liveHas()) { finish(); return; } if (liveRec) { try { liveRec.stop(); } catch {} liveRec = null; } phase = 'idle'; exitLiveFile(); stopCam(); show('home'); return; }
   if (phase.startsWith('rec')) { discardRec = true; try { recorder?.state !== 'inactive' && recorder?.stop(); } catch {} phase = 'idle'; stopCam(); show('home'); return; }
   const had = Object.values(rec).some(r => r.n > 10);
   if (phase === 'play' && had) { finish(); return; }
   phase = 'idle'; mv.pause(); stopCam(); $('inter').classList.remove('on'); renderHome(); show('home');
 }
 
-/* ---------- ライブチェック（トレーナー＋クライアント同時） ---------- */
+/* ---------- ライブ／グループチェック（トレーナー1人＋クライアント最大5人） ---------- */
 let trainerSide = 'L', liveStart = 0, trainerBuf = [], liveFacing = 'environment';
-const LIVE = { id:'live', custom:true, title:'ライブチェック（トレーナーと一緒に）', pts:[] };
+let maxClients = 1, liveTitle = '', liveCtx = null, emaC = {};
+let tracks = [], nextTid = 1, roles = [], tapTid = null;
+const CCOL = ['#2be0e0','#7CFC6B','#ff5fa2','#b48cff','#ffe14d'], LET = 'ABCDE';
+const LIVE = { id:'live', custom:true, title:'ライブチェック', pts:[] };
 const hipX = lm => { const x = (lm[23].x + lm[24].x) / 2; return camMirror ? 1 - x : x; };   // 画面で見た左右
+const hipC = lm => ({ x:(lm[23].x + lm[24].x) / 2, y:(lm[23].y + lm[24].y) / 2 });
+const dispX = t => camMirror ? 1 - t.x : t.x;
+const liveHas = () => Object.values(rec).some(r => r.n > 10);
 let liveFile = null, liveFileUrl = '', fileAudio = null;
 const fv = $('liveFileVid');
-async function openLive() {
-  exitLiveFile();
-  show('liveScr'); phase = 'live-ready'; rec = {}; filters = {}; queue = [LIVE]; qi = 0; mode = 'one'; ema = 0; trainerBuf = [];
+function resetLive() {
+  rec = {}; filters = {}; queue = [LIVE]; qi = 0; mode = 'one'; ema = 0; emaC = {}; trainerBuf = [];
+  tracks = []; roles = []; tapTid = null;
   $('lGuide').style.display = ''; $('btnLiveGo').classList.remove('on'); $('liveTime').textContent = '00:00'; $('liveScore').textContent = '--'; $('liveMeter').style.width = '0';
+  $('liveLb').textContent = maxClients > 1 ? 'クライアント平均のシンクロ率' : 'クライアントのシンクロ率';
+}
+async function openLive(n = 1) {
+  exitLiveFile();
+  maxClients = n; liveCtx = { n }; liveTitle = n > 1 ? 'グループチェック（トレーナー1人＋最大5人）' : 'ライブチェック（トレーナーと一緒に）';
+  show('liveScr'); phase = 'live-ready'; resetLive();
+  $('lGuide').querySelector('.big').innerHTML = n > 1 ? 'トレーナーとクライアント（最大5人）が<br>横一列に並んで全身を映す' : 'トレーナーとクライアントが<br>並んで全身を映す';
+  $('lGuide').querySelector('ul').innerHTML = (n > 1 ? '<li>全員の頭から足先まで入るよう、スマホを横向きにして離れて置いてください</li><li>人が重ならないよう、少しずつ間をあけて並びます</li>' : '<li>スマホは横向きにすると2人が入りやすくなります</li>')
+    + '<li>トレーナーは「左端／右端」を選ぶか、画面のトレーナーをタップして指定</li><li>●で開始（録画も同時にスタート）、■で終了すると結果と録画が出ます</li>';
   $('liveMsg').textContent = 'カメラを準備しています…';
   try { await startCam(liveFacing, true, true); } catch { $('liveMsg').textContent = 'カメラを使えません。ブラウザのカメラ・マイク許可を確認してください。'; return; }
   kick(); initPose().catch(() => { $('liveMsg').textContent = '姿勢推定の読み込みに失敗しました'; });
 }
+// 人の追跡：前のコマの腰の位置に一番近い人を「同じ人」とみなす
+function trackPeople(dets) {
+  const pairs = [];
+  tracks.forEach((t, ti) => dets.forEach((d, di) => { const c = hipC(d); pairs.push([Math.hypot(c.x - t.x, c.y - t.y), ti, di]); }));
+  pairs.sort((a, b) => a[0] - b[0]);
+  const ut = new Set(), ud = new Set();
+  for (const [dist, ti, di] of pairs) { if (dist > 0.2 || ut.has(ti) || ud.has(di)) continue; ut.add(ti); ud.add(di); const t = tracks[ti], c = hipC(dets[di]); t.x = c.x; t.y = c.y; t.lm = dets[di]; t.miss = 0; }
+  tracks.forEach((t, ti) => { if (!ut.has(ti)) { t.miss++; t.lm = null; } });
+  dets.forEach((d, di) => { if (!ud.has(di)) { const c = hipC(d); tracks.push({ id: nextTid++, x: c.x, y: c.y, lm: d, miss: 0 }); } });
+  tracks = tracks.filter(t => t.miss < 45);
+}
+function assignRoles() {   // 開始前：毎コマ役割を決め直す（左から A, B, C…）
+  const vis = tracks.filter(t => t.lm).sort((a, b) => dispX(a) - dispX(b));
+  let tr = tapTid != null ? vis.find(t => t.id === tapTid) : null;
+  if (!tr && vis.length) { tapTid = null; tr = trainerSide === 'L' ? vis[0] : vis[vis.length - 1]; }
+  roles = [];
+  if (tr) roles.push({ key:'T', tid: tr.id, x: tr.x, y: tr.y, label:'トレーナー', col:'#ff9a2b' });
+  vis.filter(t => t !== tr).slice(0, maxClients).forEach((t, i) => roles.push({ key: 'c' + LET[i], tid: t.id, x: t.x, y: t.y, label: maxClients > 1 ? `クライアント${LET[i]}` : 'クライアント', tag: maxClients > 1 ? LET[i] : 'クライアント', col: CCOL[i] }));
+}
+function keepRoles() {     // 開始後：見失った人は、近くに現れた人を同じ人として引き継ぐ
+  const used = new Set(roles.map(r => r.tid).filter(id => tracks.some(t => t.id === id && t.lm)));
+  for (const r of roles) {
+    let t = tracks.find(x => x.id === r.tid && x.lm);
+    if (!t) { let best = null, bd = 0.25; for (const x of tracks) { if (!x.lm || used.has(x.id)) continue; const d = Math.hypot(x.x - r.x, x.y - r.y); if (d < bd) { bd = d; best = x; } } if (best) { r.tid = best.id; used.add(best.id); t = best; } }
+    if (t) { r.x = t.x; r.y = t.y; }
+  }
+}
 function liveFrame() {
-  let ppl = [];
+  let dets = [];
   const S = liveFile ? fv : cam;
-  if (vidLm && S.readyState >= 2) { try { ppl = detect(vidLm, S); } catch {} }
-  ppl = ppl.slice().sort((a,b) => hipX(a) - hipX(b));
-  let tr = null, cl = null;
-  if (ppl.length >= 2) { [tr, cl] = trainerSide === 'L' ? [ppl[0], ppl[ppl.length-1]] : [ppl[ppl.length-1], ppl[0]]; tr = smooth('tr', tr); cl = smooth('cl', cl); }
-  else if (ppl.length === 1) ppl = [smooth('one', ppl[0])];
-  const people = []; if (tr) people.push({ lm: tr, col:'#ff9a2b', label:'トレーナー' }); if (cl) people.push({ lm: cl, col:'#2be0e0', label:'クライアント' });
-  if (ppl.length === 1) people.push({ lm: ppl[0], col:'#ffffff', label:'もう1人入ってください' });
+  if (vidLm && S.readyState >= 2) { try { dets = detect(vidLm, S); } catch {} }
+  trackPeople(dets);
+  if (phase === 'live') keepRoles(); else assignRoles();
+  const lmOf = r => { const t = tracks.find(x => x.id === r.tid && x.lm); return t ? smooth(r.key, t.lm) : null; };
+  const T = roles.find(r => r.key === 'T'), tlm = T ? lmOf(T) : null;
+  const cls = roles.filter(r => r.key !== 'T').map(r => ({ r, lm: lmOf(r) }));
+  const people = [];
+  if (tlm) people.push({ lm: tlm, col: T.col, label: maxClients > 1 ? 'T' : T.label });
+  for (const c of cls) if (c.lm) { const e = emaC[c.r.key]; people.push({ lm: c.lm, col: c.r.col, label: phase === 'live' && e ? `${c.r.tag} ${Math.round(e*100)}%` : c.r.tag }); }
+  const roleT = new Set(roles.map(r => r.tid));
+  for (const t of tracks) if (t.lm && !roleT.has(t.id)) people.push({ lm: t.lm, col:'#cccccc', label:'対象外' });
   drawCam($('cvLive'), null, true, people);
-  const both = !!(tr && cl);
-  if (phase === 'live' && liveRec) composeRec(both);
-  if (phase !== 'live') { $('liveMsg').textContent = !vidLm ? '姿勢推定を読み込み中…' : liveFile ? (both ? '動画の2人を確認しました。●で採点開始' : '左右を選んで●で採点開始') : both ? '2人とも映っています。●で開始' : ppl.length === 1 ? '1人しか映っていません' : '2人が並んで映るようにしてください'; return; }
+  const nC = cls.filter(c => c.lm).length, ok = !!(tlm && nC);
+  if (phase === 'live' && liveRec) composeRec(ok);
+  if (phase !== 'live') {
+    $('liveMsg').textContent = !vidLm ? '姿勢推定を読み込み中…' : ok ? `トレーナー1人＋クライアント${nC}人を認識。●で${liveFile ? '採点' : ''}開始` : tlm ? 'クライアントが映っていません' : liveFile ? 'トレーナーとクライアントが映る場面を探しています…' : 'トレーナーとクライアントの全身を映してください';
+    return;
+  }
   if (liveFile && fv.paused) return;
   const now = liveFile ? fv.currentTime : (performance.now() - liveStart) / 1000;
-  if (frameNo % 10 === 0) { $('liveTime').textContent = fmtT(now); $('liveMsg').textContent = both ? 'チェック中' : '2人とも映るようにしてください'; }
-  if (!both) return;
-  trainerBuf.push({ t: now, a: angOf(tr, S.videoWidth, S.videoHeight, '3d') });
+  if (frameNo % 10 === 0) { $('liveTime').textContent = fmtT(now); $('liveMsg').textContent = !tlm ? 'トレーナーが映っていません（採点停止中）' : nC < cls.length ? `採点中（${cls.length - nC}人が見えていません）` : '採点中'; }
+  if (!tlm) return;
+  trainerBuf.push({ t: now, a: angOf(tlm, S.videoWidth, S.videoHeight, '3d') });
   trainerBuf = trainerBuf.filter(e => e.t > now - 1.6 && e.t <= now);
-  const ua = angOf(cl, S.videoWidth, S.videoHeight, '3d'), us = swapA(ua);
-  let best = null;
-  for (const e of trainerBuf) for (const c of [compare(ua, e.a), compare(us, e.a)]) if (c && (!best || c.s > best.s)) best = c;
-  if (!best) return;
-  const r = rec.live ||= { sum:0, n:0, g:{} }; r.sum += best.s; r.n++;
-  for (const [k,v] of Object.entries(best.per)) { const gg = r.g[GROUP[k]] ||= [0,0]; gg[0]+=v; gg[1]++; }
-  ema = ema ? ema*0.9 + best.s*0.1 : best.s;
-  if (frameNo % 6 === 0) { const v = Math.round(ema*100); $('liveScore').textContent = v; $('liveMeter').style.width = v + '%'; }
+  for (const c of cls) {
+    if (!c.lm) continue;
+    const ua = angOf(c.lm, S.videoWidth, S.videoHeight, '3d'), us = swapA(ua);
+    let best = null;
+    for (const e of trainerBuf) for (const x of [compare(ua, e.a), compare(us, e.a)]) if (x && (!best || x.s > best.s)) best = x;
+    if (!best) continue;
+    const r = rec[c.r.key] ||= { sum:0, n:0, g:{} }; r.sum += best.s; r.n++;
+    for (const [k,v] of Object.entries(best.per)) { const gg = r.g[GROUP[k]] ||= [0,0]; gg[0]+=v; gg[1]++; }
+    emaC[c.r.key] = emaC[c.r.key] ? emaC[c.r.key]*0.9 + best.s*0.1 : best.s;
+  }
+  const vals = Object.values(emaC); ema = vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : 0;
+  if (frameNo % 6 === 0 && vals.length) { const v = Math.round(ema*100); $('liveScore').textContent = v; $('liveMeter').style.width = v + '%'; }
 }
 function startLive() {
-  liveStart = performance.now(); trainerBuf = []; phase = 'live'; $('lGuide').style.display = 'none'; $('btnLiveGo').classList.add('on');
+  liveStart = performance.now(); trainerBuf = []; phase = 'live';
+  queue = roles.filter(r => r.key !== 'T').map(r => ({ id: r.key, custom:true, title: r.label, pts:[] }));
+  if (!queue.length) queue = [LIVE]; $('lGuide').style.display = 'none'; $('btnLiveGo').classList.add('on');
   if (liveFile) { fv.currentTime = 0; fv.play().catch(() => { fv.muted = true; fv.play(); }); }
   startLiveRec();
 }
@@ -763,11 +823,11 @@ function startLive() {
 async function openLiveFile(file) {
   exitLiveFile(); stopCam();
   liveFile = file; liveFileUrl = URL.createObjectURL(file);
-  show('liveScr'); phase = 'live-ready'; rec = {}; filters = {}; queue = [LIVE_FILE]; qi = 0; mode = 'one'; ema = 0; trainerBuf = [];
-  $('lGuide').style.display = ''; $('btnLiveGo').classList.remove('on'); $('liveTime').textContent = '00:00'; $('liveScore').textContent = '--'; $('liveMeter').style.width = '0';
+  maxClients = 5; liveCtx = { file: true }; liveTitle = '動画から採点（トレーナー1人＋最大5人）';
+  show('liveScr'); phase = 'live-ready'; resetLive();
   $('btnFlip2').style.visibility = 'hidden';
   $('lGuide').querySelector('.big').innerHTML = '動画の中のトレーナーと<br>クライアントを確認';
-  $('lGuide').querySelector('ul').innerHTML = '<li>トレーナーが画面の左右どちらにいるかを下で選んでください</li><li>●で動画を最初から再生して採点します（最後まで再生すると結果が出ます）</li><li>途中で■を押すと、そこまでで採点します</li>';
+  $('lGuide').querySelector('ul').innerHTML = '<li>トレーナーは「左端／右端」を選ぶか、画面のトレーナーをタップして指定（クライアントは最大5人まで自動で認識）</li><li>●で動画を最初から再生して採点します（最後まで再生すると結果が出ます）</li><li>途中で■を押すと、そこまでで採点します</li>';
   $('liveMsg').textContent = '動画を読み込んでいます…';
   drawSrc = fv; camMirror = false; fv.muted = false; fv.src = liveFileUrl;
   try { await new Promise((ok, ng) => { fv.onloadeddata = ok; fv.onerror = ng; }); } catch { $('liveMsg').textContent = 'この動画は読み込めませんでした（MP4 形式がおすすめです）'; return; }
@@ -782,8 +842,7 @@ function exitLiveFile() {
   $('lGuide').querySelector('.big').innerHTML = 'トレーナーとクライアントが<br>並んで全身を映す';
   $('lGuide').querySelector('ul').innerHTML = '<li>スマホは横向きにすると2人が入りやすくなります</li><li>トレーナーが画面の左右どちらにいるかを下で選んでください</li><li>●で開始（録画も同時にスタート）、■で終了すると結果と録画が出ます</li>';
 }
-const LIVE_FILE = { id:'live', custom:true, fromFile:true, title:'動画から採点（トレーナーと一緒に）', pts:[] };
-fv.addEventListener('ended', () => { if (phase === 'live' && liveFile) { if (rec.live?.n > 10) finish(); else { $('liveMsg').textContent = '2人が同時に映っている場面が少なく、採点できませんでした'; phase = 'live-ready'; $('btnLiveGo').classList.remove('on'); if (liveRec) { try { liveRec.stop(); } catch {} liveRec = null; } } } });
+fv.addEventListener('ended', () => { if (phase === 'live' && liveFile) { if (liveHas()) finish(); else { $('liveMsg').textContent = 'トレーナーとクライアントが同時に映っている場面が少なく、採点できませんでした'; phase = 'live-ready'; $('btnLiveGo').classList.remove('on'); if (liveRec) { try { liveRec.stop(); } catch {} liveRec = null; } } } });
 $('liveFileIn').addEventListener('change', e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) openLiveFile(f); });
 
 /* ---------- ライブ録画（画面の映像＋骨格＋シンクロ率を焼き込み） ---------- */
@@ -816,7 +875,7 @@ function composeRec(both) {
   const now = phase === 'live' ? (liveFile ? fv.currentTime : (performance.now() - liveStart) / 1000) : 0, v = ema ? Math.round(ema*100) : null;
   g.fillStyle = '#fff'; g.textAlign = 'left'; g.font = '900 26px "Noto Sans JP",sans-serif'; g.fillText(liveFile ? 'MRSTC ライブチェック（動画採点）' : 'MRSTC ライブチェック', 24, 44);
   g.font = '700 22px "Noto Sans JP",sans-serif'; g.fillText(`${stamp(Date.now())}　経過 ${fmtT(now)}`, 24, 80);
-  g.textAlign = 'right'; g.font = '700 18px "Noto Sans JP",sans-serif'; g.fillText('クライアントのシンクロ率', W - 24, 34);
+  g.textAlign = 'right'; g.font = '700 18px "Noto Sans JP",sans-serif'; g.fillText(maxClients > 1 ? 'クライアント平均のシンクロ率' : 'クライアントのシンクロ率', W - 24, 34);
   g.font = '900 54px "Noto Sans JP",sans-serif'; g.fillText(v == null ? '--%' : `${v}%`, W - 24, 90);
   g.fillStyle = 'rgba(255,255,255,.25)'; g.fillRect(24, 108, W - 48, 8); g.fillStyle = '#ff6a2b'; g.fillRect(24, 108, (W - 48) * (v || 0) / 100, 8);
   if (!both) { g.textAlign = 'center'; g.font = '700 22px "Noto Sans JP",sans-serif'; g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(W/2 - 220, H - 70, 440, 40); g.fillStyle = '#fff'; g.fillText('2人とも映っていません（採点停止中）', W/2, H - 42); }
@@ -857,12 +916,23 @@ $('liveList').addEventListener('click', async e => {
 });
 $('vBack').addEventListener('click', () => { const v = $('vVid'); v.pause(); try { URL.revokeObjectURL(v.src); } catch {} v.removeAttribute('src'); show('home'); $('liveHead').scrollIntoView(); });
 $('rLiveDel').addEventListener('click', async () => { if (!lastLiveId || !confirm('この録画を削除しますか？')) return; await tx('readwrite', st => st.delete(lastLiveId), 'lives'); lastLiveId = null; $('rLive').hidden = true; renderLives(); });
-$('btnLive').addEventListener('click', openLive);
+$('btnLive').addEventListener('click', () => openLive(1));
+$('btnGroup').addEventListener('click', () => openLive(5));
 $('btnLiveGo').addEventListener('click', () => {
-  if (phase === 'live') { if (rec.live?.n > 10) finish(); else { $('liveMsg').textContent = 'まだ採点データが足りません'; } }
+  if (phase === 'live') { if (liveHas()) finish(); else { $('liveMsg').textContent = 'まだ採点データが足りません'; } }
   else if (phase === 'live-ready') countdown($('count3'), startLive);
 });
-const setSide = v => { trainerSide = v; $('sideL').classList.toggle('on', v === 'L'); $('sideR').classList.toggle('on', v === 'R'); };
+const setSide = v => { trainerSide = v; tapTid = null; $('sideL').classList.toggle('on', v === 'L'); $('sideR').classList.toggle('on', v === 'R'); };
+$('cvLive').addEventListener('pointerdown', e => {
+  if (phase !== 'live-ready' || !drawMap) return;
+  const r = $('cvLive').getBoundingClientRect(); let px = (e.clientX - r.left) * drawMap.dpr; const py = (e.clientY - r.top) * drawMap.dpr;
+  if (camMirror) px = drawMap.W - px;
+  const nx = (px - drawMap.ox) / drawMap.dw, ny = (py - drawMap.oy) / drawMap.dh;
+  let best = null, bd = 0.25;
+  for (const t of tracks) { if (!t.lm) continue; let x0=1,x1=0,y0=1,y1=0; for (const p of t.lm) { x0=Math.min(x0,p.x); x1=Math.max(x1,p.x); y0=Math.min(y0,p.y); y1=Math.max(y1,p.y); }
+    const d = (nx >= x0 && nx <= x1 && ny >= y0 && ny <= y1) ? 0 : Math.hypot(nx - t.x, ny - t.y); if (d < bd) { bd = d; best = t; } }
+  if (best) { tapTid = best.id; $('sideL').classList.remove('on'); $('sideR').classList.remove('on'); toast('タップした人をトレーナーに指定しました'); }
+});
 $('sideL').addEventListener('click', () => setSide('L'));
 $('sideR').addEventListener('click', () => setSide('R'));
 $('btnFlip2').addEventListener('click', async () => { if (phase !== 'live-ready') return; liveFacing = liveFacing === 'user' ? 'environment' : 'user'; try { await startCam(liveFacing, true, true); } catch { $('liveMsg').textContent = 'カメラを切り替えられませんでした'; } });
@@ -935,7 +1005,7 @@ $('segList').addEventListener('click', e => { const b = e.target.closest('.seg')
 document.querySelectorAll('[data-prog]').forEach(b => b.addEventListener('click', () => { prog = b.dataset.prog; try { localStorage.setItem('mrstc-excheck-prog', prog); } catch {} renderHome(); }));
 document.querySelectorAll('[data-cancel]').forEach(b => b.addEventListener('click', cancel));
 $('btnSnd').addEventListener('click', () => { muted = !muted; mv.muted = muted; $('btnSnd').textContent = muted ? '音 OFF' : '音 ON'; });
-$('btnRetry').addEventListener('click', () => queue[0]?.fromFile && liveFile ? openLiveFile(liveFile) : queue[0]?.id === 'live' ? openLive() : begin(mode === 'all' ? queue.slice() : queue.slice(0,1), mode));
+$('btnRetry').addEventListener('click', () => liveCtx?.file && liveFile ? openLiveFile(liveFile) : liveCtx ? openLive(liveCtx.n) : begin(mode === 'all' ? queue.slice() : queue.slice(0,1), mode));
 $('btnHome').addEventListener('click', () => { exitLiveFile(); show('home'); });
 document.querySelectorAll('[data-q]').forEach(b => { b.classList.toggle('on', b.dataset.q === quality); b.addEventListener('click', () => setQuality(b.dataset.q)); });
 initPose().catch(() => {});   // 先読み
