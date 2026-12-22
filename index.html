@@ -90,7 +90,8 @@ h2{font-size:18px;margin:8px 0 10px}
     <p class="lead">トレーナーとクライアントが並んでカメラに映り、トレーナーの動きを見本にして、クライアントの動きをその場で採点します。グループチェックでは、クライアント最大5人を同時に採点します。</p>
     <button class="allbtn" id="btnLive" style="margin:0 0 8px;background:var(--ai)">ライブチェックを始める<small>2人同時 ▶</small></button>
     <button class="allbtn" id="btnGroup" style="margin:0 0 8px;background:#2f8f5b">グループチェック<small>トレーナー1人＋最大5人 ▶</small></button>
-    <label class="allbtn filebtn" style="margin:0 0 8px;background:#fff;color:var(--ai);border:2px solid var(--ai);cursor:pointer">動画から採点する<small>2人が映った動画 ▶</small><input type="file" accept="video/*" id="liveFileIn" hidden></label>
+    <label class="allbtn filebtn" style="margin:0 0 8px;background:#fff;color:#2f8f5b;border:2px solid #2f8f5b;cursor:pointer">グループを動画から採点<small>最大6人が映った動画 ▶</small><input type="file" accept="video/*" id="groupFileIn" hidden></label>
+    <label class="allbtn filebtn" style="margin:0 0 8px;background:#fff;color:var(--ai);border:2px solid var(--ai);cursor:pointer">2人の動画から採点<small>2人が映った動画 ▶</small><input type="file" accept="video/*" id="liveFileIn" hidden></label>
     <div id="liveList"></div>
     <h2 id="myHead" style="margin-top:26px">マイ見本（トレーナー撮影）</h2>
     <p class="lead">トレーナーが実際に動いている様子をその場で撮影し、そのまま採点の見本にできます。撮影と同時に骨格データも記録します。</p>
@@ -820,14 +821,14 @@ function startLive() {
 }
 
 /* ---------- 動画から採点（2人が映った動画ファイル） ---------- */
-async function openLiveFile(file) {
+async function openLiveFile(file, n = 1) {
   exitLiveFile(); stopCam();
   liveFile = file; liveFileUrl = URL.createObjectURL(file);
-  maxClients = 5; liveCtx = { file: true }; liveTitle = '動画から採点（トレーナー1人＋最大5人）';
+  maxClients = n; liveCtx = { file: true, n }; liveTitle = n > 1 ? 'グループを動画から採点（トレーナー1人＋最大5人）' : '動画から採点（トレーナーと一緒に）';
   show('liveScr'); phase = 'live-ready'; resetLive();
   $('btnFlip2').style.visibility = 'hidden';
-  $('lGuide').querySelector('.big').innerHTML = '動画の中のトレーナーと<br>クライアントを確認';
-  $('lGuide').querySelector('ul').innerHTML = '<li>トレーナーは「左端／右端」を選ぶか、画面のトレーナーをタップして指定（クライアントは最大5人まで自動で認識）</li><li>●で動画を最初から再生して採点します（最後まで再生すると結果が出ます）</li><li>途中で■を押すと、そこまでで採点します</li>';
+  $('lGuide').querySelector('.big').innerHTML = n > 1 ? '動画の中のトレーナーと<br>クライアント（最大5人）を確認' : '動画の中のトレーナーと<br>クライアントを確認';
+  $('lGuide').querySelector('ul').innerHTML = `<li>トレーナーは「左端／右端」を選ぶか、画面のトレーナーをタップして指定${n > 1 ? '（クライアントは左から A〜E、最大5人まで自動で認識）' : ''}</li><li>●で動画を最初から再生して採点します（最後まで再生すると結果が出ます）</li><li>途中で■を押すと、そこまでで採点します</li>`;
   $('liveMsg').textContent = '動画を読み込んでいます…';
   drawSrc = fv; camMirror = false; fv.muted = false; fv.src = liveFileUrl;
   try { await new Promise((ok, ng) => { fv.onloadeddata = ok; fv.onerror = ng; }); } catch { $('liveMsg').textContent = 'この動画は読み込めませんでした（MP4 形式がおすすめです）'; return; }
@@ -843,7 +844,8 @@ function exitLiveFile() {
   $('lGuide').querySelector('ul').innerHTML = '<li>スマホは横向きにすると2人が入りやすくなります</li><li>トレーナーが画面の左右どちらにいるかを下で選んでください</li><li>●で開始（録画も同時にスタート）、■で終了すると結果と録画が出ます</li>';
 }
 fv.addEventListener('ended', () => { if (phase === 'live' && liveFile) { if (liveHas()) finish(); else { $('liveMsg').textContent = 'トレーナーとクライアントが同時に映っている場面が少なく、採点できませんでした'; phase = 'live-ready'; $('btnLiveGo').classList.remove('on'); if (liveRec) { try { liveRec.stop(); } catch {} liveRec = null; } } } });
-$('liveFileIn').addEventListener('change', e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) openLiveFile(f); });
+$('liveFileIn').addEventListener('change', e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) openLiveFile(f, 1); });
+$('groupFileIn').addEventListener('change', e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) openLiveFile(f, 5); });
 
 /* ---------- ライブ録画（画面の映像＋骨格＋シンクロ率を焼き込み） ---------- */
 let liveRec = null, liveChunks = [], recCv = null, liveRecDur = 0, lastLiveId = null;
@@ -1005,7 +1007,7 @@ $('segList').addEventListener('click', e => { const b = e.target.closest('.seg')
 document.querySelectorAll('[data-prog]').forEach(b => b.addEventListener('click', () => { prog = b.dataset.prog; try { localStorage.setItem('mrstc-excheck-prog', prog); } catch {} renderHome(); }));
 document.querySelectorAll('[data-cancel]').forEach(b => b.addEventListener('click', cancel));
 $('btnSnd').addEventListener('click', () => { muted = !muted; mv.muted = muted; $('btnSnd').textContent = muted ? '音 OFF' : '音 ON'; });
-$('btnRetry').addEventListener('click', () => liveCtx?.file && liveFile ? openLiveFile(liveFile) : liveCtx ? openLive(liveCtx.n) : begin(mode === 'all' ? queue.slice() : queue.slice(0,1), mode));
+$('btnRetry').addEventListener('click', () => liveCtx?.file && liveFile ? openLiveFile(liveFile, liveCtx.n) : liveCtx ? openLive(liveCtx.n) : begin(mode === 'all' ? queue.slice() : queue.slice(0,1), mode));
 $('btnHome').addEventListener('click', () => { exitLiveFile(); show('home'); });
 document.querySelectorAll('[data-q]').forEach(b => { b.classList.toggle('on', b.dataset.q === quality); b.addEventListener('click', () => setQuality(b.dataset.q)); });
 initPose().catch(() => {});   // 先読み
