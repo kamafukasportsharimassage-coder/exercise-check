@@ -185,7 +185,7 @@ h2{font-size:18px;margin:8px 0 10px}
 .lbar .sm{background:rgba(255,255,255,.18);color:#fff;font-size:13px;padding:0 10px}
 .lbar .cap{color:#fff;font-size:12px;text-align:center;margin-bottom:6px;opacity:.85}
 #roleMenu[hidden],#frzBanner[hidden],#lpRing[hidden]{display:none!important}
-.scbtn{display:inline-block;vertical-align:middle;margin-left:10px;min-height:30px;padding:0 12px;border-radius:999px;font-size:13px;font-weight:900;background:var(--ok);color:#fff}
+.scbtn{display:inline-block;vertical-align:middle;margin-left:8px;min-height:30px;padding:0 10px;border-radius:999px;font-size:13px;font-weight:900;background:var(--ok);color:#fff}
 .scbtn[aria-pressed=false]{background:rgba(255,255,255,.2);color:#fff;font-weight:700}
 #cvLive{touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 #lpRing{position:absolute;z-index:7;width:84px;height:84px;margin:-42px 0 0 -42px;border-radius:50%;pointer-events:none;background:conic-gradient(var(--ok) calc(var(--p,0)*1%),rgba(255,255,255,.25) 0);-webkit-mask:radial-gradient(circle,transparent 30px,#000 31px);mask:radial-gradient(circle,transparent 30px,#000 31px)}
@@ -209,7 +209,7 @@ h2{font-size:18px;margin:8px 0 10px}
 </style>
 <section id="liveScr" class="scr full">
   <canvas id="cvLive"></canvas>
-  <div class="rtop"><div><b id="liveMsg">カメラを準備しています…</b><br><span class="rtime" id="liveTime" style="font-size:18px">00:00</span><button id="btnScores" class="scbtn" aria-pressed="true">頭上の点数：ON</button></div>
+  <div class="rtop"><div><b id="liveMsg">カメラを準備しています…</b><br><span class="rtime" id="liveTime" style="font-size:18px">00:00</span><button id="btnScores" class="scbtn" aria-pressed="true">頭上の点数：ON</button><button id="btnMarks" class="scbtn" aria-pressed="true">減点マーク：ON</button></div>
     <div class="lhud"><div class="lb" id="liveLb">クライアントのシンクロ率</div><div class="sc"><span id="liveScore">--</span><small>%</small></div></div></div>
   <div class="lmeter"><i id="liveMeter"></i></div>
   <div class="lguide" id="lGuide">
@@ -565,7 +565,8 @@ const handUp = lm => lm && ((vis(lm[15]) && lm[15].y < lm[0].y) || (vis(lm[16]) 
 
 /* ---------- 描画 ---------- */
 const BONES = [[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28],[27,31],[28,32],[0,11],[0,12]];
-let drawSrc = null, drawMap = null;   // 描画元（通常はカメラ、動画採点のときは動画）
+let drawSrc = null, drawMap = null;
+const markPt = (L, at) => { if (at === 'torso') { if (![11,12,23,24].every(i => vis(L[i]))) return null; return { x:(L[11].x+L[12].x+L[23].x+L[24].x)/4, y:(L[11].y+L[12].y+L[23].y+L[24].y)/4 }; } return vis(L[at]) ? L[at] : null; };   // 描画元（通常はカメラ、動画採点のときは動画）
 function drawCam(cv, lm, cover, people) {
   const src = drawSrc || cam, vw = src.videoWidth, vh = src.videoHeight; if (!vw) return;
   const r = cv.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio||1);
@@ -582,6 +583,12 @@ function drawCam(cv, lm, cover, people) {
     g.lineWidth = Math.max(3, W/100); g.strokeStyle = pp.col;
     for (const [a,b] of BONES) if (vis(L[a]) && vis(L[b])) { g.beginPath(); g.moveTo(X(L[a]),Y(L[a])); g.lineTo(X(L[b]),Y(L[b])); g.stroke(); }
     g.fillStyle = pp.col; for (let i=11;i<33;i++) if (vis(L[i])) { g.beginPath(); g.arc(X(L[i]),Y(L[i]), Math.max(3,W/110), 0, 7); g.fill(); }
+    for (const mk of pp.marks || []) {   // 減点マーク：赤い輪が脈打つ
+      const pt = markPt(L, mk.at); if (!pt) continue;
+      const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 160), rr = (mk.worst ? 20 : 15) * dpr * (1 + 0.25 * pulse);
+      g.beginPath(); g.arc(X(pt), Y(pt), rr, 0, 7); g.fillStyle = `rgba(255,40,40,${0.18 + 0.17 * pulse})`; g.fill();
+      g.lineWidth = (mk.worst ? 5 : 3.5) * dpr; g.strokeStyle = '#ff2a2a'; g.stroke();
+    }
   }
   if (lm) {
     const X = p => ox + p.x*dw, Y = p => oy + p.y*dh;
@@ -590,6 +597,13 @@ function drawCam(cv, lm, cover, people) {
     for (let i=0;i<33;i++) if (vis(lm[i])) { g.fillStyle = i<11 ? '#ff9a2b' : (i%2 ? '#2be0e0' : '#ff9a2b'); g.beginPath(); g.arc(X(lm[i]),Y(lm[i]), Math.max(3,W/90), 0, 7); g.fill(); }
   }
   g.restore();
+  for (const pp of people || []) for (const mk of pp.marks || []) {   // 減点マークの文字（例：膝 −28）
+    const pt = markPt(pp.lm, mk.at); if (!pt) continue;
+    let x = ox + pt.x*dw; if (camMirror) x = W - x; const y = oy + pt.y*dh;
+    const txt = `${mk.name} −${mk.minus}`; g.font = `900 ${Math.round(14*dpr)}px "Noto Sans JP",sans-serif`;
+    const w = g.measureText(txt).width + 12*dpr, lx = x + 24*dpr + w > W ? x - 24*dpr - w : x + 24*dpr;
+    g.fillStyle = '#ff2a2a'; g.fillRect(lx, y - 12*dpr, w, 24*dpr); g.fillStyle = '#fff'; g.textAlign = 'left'; g.fillText(txt, lx + 6*dpr, y + 5*dpr);
+  }
   for (const pp of people || []) {   // 名札（文字は反転させずに描く）
     let top = 1, cx = 0, n = 0; for (const p of pp.lm.slice(0, 11)) { top = Math.min(top, p.y); cx += p.x; n++; }
     const hasSc = pp.score !== undefined;
@@ -764,7 +778,7 @@ function cancel() {
 
 /* ---------- ライブ／グループチェック（トレーナー1人＋クライアント最大5人） ---------- */
 let trainerSide = 'L', liveStart = 0, trainerBuf = [], liveFacing = 'environment';
-let maxClients = 1, liveTitle = '', liveCtx = null, emaC = {};
+let maxClients = 1, liveTitle = '', liveCtx = null, emaC = {}, jEma = {};
 let tracks = [], nextTid = 1, roles = [], pins = [], hiTid = null;   // pins: タップで指定した人（役割・服の色・位置）
 const CCOL = ['#2be0e0','#7CFC6B','#ff5fa2','#b48cff','#ffe14d'], LET = 'ABCDE';
 const LIVE = { id:'live', custom:true, title:'ライブチェック', pts:[] };
@@ -775,7 +789,7 @@ const liveHas = () => Object.values(rec).some(r => r.n > 10);
 let liveFile = null, liveFileUrl = '', fileAudio = null;
 const fv = $('liveFileVid');
 function resetLive() {
-  rec = {}; filters = {}; queue = [LIVE]; qi = 0; mode = 'one'; ema = 0; emaC = {}; trainerBuf = [];
+  rec = {}; filters = {}; queue = [LIVE]; qi = 0; mode = 'one'; ema = 0; emaC = {}; jEma = {}; trainerBuf = [];
   tracks = []; roles = []; pins = []; hiTid = null; unfreeze(); closeRoleMenu();
   $('lGuide').style.display = ''; $('btnLiveGo').classList.remove('on'); $('liveTime').textContent = '00:00'; $('liveScore').textContent = '--'; $('liveMeter').style.width = '0';
   $('liveLb').textContent = maxClients > 1 ? 'クライアント平均のシンクロ率' : 'クライアントのシンクロ率';
@@ -913,7 +927,7 @@ function liveFrame() {
   const mark = r => phase !== 'live' && r.pinned ? ' ✓' : '';
   if (tlm) people.push({ lm: tlm, col: T.col, hi: T.tid === hiTid, label: (maxClients > 1 ? 'T' : T.label) + mark(T) });
   for (const c of cls) if (c.lm) { const e = emaC[c.r.key], sc = e ? Math.round(e*100) : null;
-    people.push({ lm: c.lm, col: c.r.col, hi: c.r.tid === hiTid,
+    people.push({ lm: c.lm, col: c.r.col, hi: c.r.tid === hiTid, marks: showMarks && phase === 'live' ? worstMarks(c.r.key) : null,
       label: showScores ? c.r.tag + mark(c.r) : (phase === 'live' && e ? `${c.r.tag} ${sc}%` : c.r.tag + mark(c.r)),
       ...(showScores ? { score: phase === 'live' ? sc : null } : {}) }); }
   const roleT = new Set(roles.map(r => r.tid));
@@ -936,8 +950,10 @@ function liveFrame() {
     if (!c.lm) continue;
     const ua = angOf(c.lm, S.videoWidth, S.videoHeight, '3d'), us = swapA(ua);
     let best = null;
-    for (const e of trainerBuf) for (const x of [compare(ua, e.a), compare(us, e.a)]) if (x && (!best || x.s > best.s)) best = x;
+    for (const e of trainerBuf) for (const [x, sw] of [[compare(ua, e.a), false], [compare(us, e.a), true]]) if (x && (!best || x.s > best.s)) { best = x; best.sw = sw; }
     if (!best) continue;
+    const je = jEma[c.r.key] ||= {};
+    for (const [k, v] of Object.entries(best.per)) { const real = best.sw && !k.startsWith('trunk') ? SWAP[k] : k; je[real] = je[real] == null ? v : je[real]*0.85 + v*0.15; }
     const r = rec[c.r.key] ||= { sum:0, n:0, g:{} }; r.sum += best.s; r.n++;
     for (const [k,v] of Object.entries(best.per)) { const gg = r.g[GROUP[k]] ||= [0,0]; gg[0]+=v; gg[1]++; }
     emaC[c.r.key] = emaC[c.r.key] ? emaC[c.r.key]*0.9 + best.s*0.1 : best.s;
@@ -1134,6 +1150,24 @@ let showScores = true; try { showScores = localStorage.getItem('mrstc-excheck-sc
 function paintScoresBtn() { const b = $('btnScores'); b.setAttribute('aria-pressed', showScores); b.textContent = `頭上の点数：${showScores ? 'ON' : 'OFF'}`; }
 paintScoresBtn();
 $('btnScores').addEventListener('click', () => { showScores = !showScores; try { localStorage.setItem('mrstc-excheck-scores', showScores ? 'on' : 'off'); } catch {} paintScoresBtn(); toast(showScores ? 'クライアントの頭上に点数を表示します' : '頭上の点数を非表示にしました'); });
+
+/* ---------- 減点マーク：特に減点の大きい部位を体の上に印で示す ---------- */
+const JLM = { lElbow:13, rElbow:14, lShoulder:11, rShoulder:12, lHip:23, rHip:24, lKnee:25, rKnee:26, trunk:'torso', trunkF:'torso' };
+const JNAME = { lElbow:'肘', rElbow:'肘', lShoulder:'肩・腕', rShoulder:'肩・腕', lHip:'股関節', rHip:'股関節', lKnee:'膝', rKnee:'膝', trunk:'体幹', trunkF:'体幹' };
+function worstMarks(key) {
+  const je = jEma[key]; if (!je) return null;
+  const seen = new Set(), out = [];
+  for (const [k, v] of Object.entries(je).sort((a, b) => a[1] - b[1])) {
+    if (v >= 0.72 || out.length >= 2) break;            // 減点が大きい部位だけ（最大2か所）
+    const at = JLM[k]; if (at == null || seen.has(at)) continue; seen.add(at);
+    out.push({ at, name: JNAME[k], minus: Math.round((1 - v) * 100), worst: out.length === 0 });
+  }
+  return out.length ? out : null;
+}
+let showMarks = true; try { showMarks = localStorage.getItem('mrstc-excheck-marks') !== 'off'; } catch {}
+function paintMarksBtn() { const b = $('btnMarks'); b.setAttribute('aria-pressed', showMarks); b.textContent = `減点マーク：${showMarks ? 'ON' : 'OFF'}`; }
+paintMarksBtn();
+$('btnMarks').addEventListener('click', () => { showMarks = !showMarks; try { localStorage.setItem('mrstc-excheck-marks', showMarks ? 'on' : 'off'); } catch {} paintMarksBtn(); toast(showMarks ? '減点の大きい部位に印を表示します' : '減点マークを非表示にしました'); });
 
 /* ---------- 静止して指定：画面を止めて、落ち着いて人を選ぶ ---------- */
 let frozen = false, frzWasPlaying = false;
