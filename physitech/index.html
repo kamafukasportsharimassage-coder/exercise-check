@@ -2,7 +2,7 @@
 <html lang="ja"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>フィジテク</title>
-<meta name="claude:search" content="鎌倉のフィジカル＆ブレイントレーニング教室「フィジテク」の公式サイト案。曜日別プログラム、料金、活動実績、スタッフ、会場アクセス、LINE予約を1ページで案内する。コートで跳ぶ・走る・蹴る人物のイラストが目印。深い緑と黄色の配色。">
+<meta name="claude:search" content="鎌倉のフィジカル＆ブレイントレーニング教室「フィジテク」の公式サイト案。曜日別プログラム、料金、活動実績、スタッフ、会場アクセス、LINE予約を1ページで案内する。冒頭で30秒の紹介アニメ動画が流れる。深い緑と黄色の配色。">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap">
 <style>
 :root{color-scheme:light dark;--c:#1f7a4d;--sun:#ffd84d;--p:#12372a;--t:#e6f4df;--bar:var(--court);--bart:#fff}
@@ -30,28 +30,15 @@ nav{display:flex;gap:4px;margin-left:auto;overflow-x:auto}nav a{flex:none;paddin
 <a href="#about">特徴</a><a href="#program">日程</a><a href="#fee">費用</a><a href="#results">実績</a><a href="#staff">スタッフ</a><a href="#access">会場</a><a href="#reserve">予約</a></nav></div></header>
 
 <style>
-.hero{padding:0;background:var(--court);color:#fff;overflow:hidden}.hero .w{padding-top:44px}
+.hero{padding:0;background:var(--court);color:#fff;overflow:hidden}.hero .w{padding-top:20px}
 .hero h1{font-size:clamp(34px,6.2vw,52px);line-height:1.2}.hero p{font-size:17px;margin:16px 0 22px;max-width:34em}
-.hero svg [fill="#ffc93c"]{fill:var(--sun)}.hero svg [stroke="#ffc93c"]{stroke:var(--sun)}.hero svg [fill="#3a2145"]{fill:var(--p)}.hero svg [stroke="#3a2145"]{stroke:var(--p)}.hero svg [stroke="#c8401a"]{stroke:var(--c)}.hero svg :is([fill="#2c1a33"],[fill="#1e0f26"]){fill:var(--dk)}.hero svg [stroke="#2c1a33"]{stroke:var(--dk)}
-.hero svg{display:block;width:100%;height:clamp(270px,40vw,470px);margin-top:4px}
+.film{position:relative;max-width:1240px;margin:auto}.film video{display:block;width:100%;aspect-ratio:16/9;background:var(--p)}
+.film button{display:block;margin:12px 20px 0 auto;min-height:44px;padding:0 16px;border:0;border-radius:6px;background:var(--p);color:#fff;font:700 15px/1 inherit;font-family:inherit;cursor:pointer}.hero .w{padding-bottom:56px}
 </style>
-<section class="hero" id="top"><div class="w"><h1>からだを動かすと、<br>考える力も育つ。</h1>
+<section class="hero" id="top"><div class="film"><video id="film" src="physitech-30s.mp4" poster="poster.jpg" muted loop playsinline controls preload="metadata" aria-label="フィジテク紹介動画（30秒）。からだ・あたま・こころを育てるトレーニングを、走る、蹴る、跳ぶ人物のアニメーションで紹介"></video><button type="button" id="snd">音を出す</button></div><div class="w"><h1>からだを動かすと、<br>考える力も育つ。</h1>
 <p>鎌倉のフィジカル＆ブレイントレーニング。子供から大人まで、火・木・金・土に開催しています。</p>
 <a class="btn" href="https://lin.ee/8NJODEs">LINEで参加を申し込む</a></div>
-<svg viewBox="0 0 1200 470" preserveAspectRatio="xMidYMax slice" role="img" aria-label="コートで跳ぶ人、ラダーを走る人、ボールを蹴る人のイラスト" fill="none" stroke-linecap="round" stroke-linejoin="round">
-<circle cx="600" cy="250" r="205" fill="#ffc93c"/>
-<path d="M0 340H1200V470H0Z" fill="#3a2145"/>
-<g stroke="#fff" stroke-width="5" opacity=".85"><path d="M0 372H1200M600 372V470"/><ellipse cx="600" cy="425" rx="190" ry="34"/></g>
-<g stroke="#ffc93c" stroke-width="6"><path d="M225 402H505M195 446H485M225 402L195 446M281 402L253 446M337 402L311 446M393 402L369 446M449 402L427 446M505 402L485 446"/></g>
-<g fill="#1e0f26" stroke="none" opacity=".55"><ellipse cx="600" cy="432" rx="80" ry="10"/><ellipse cx="350" cy="430" rx="46" ry="8"/><ellipse cx="838" cy="430" rx="58" ry="8"/></g>
-<!-- ladder runner -->
-<g transform="translate(350 318)"><path d="M8-62L-28-34L-6-4" stroke="#b87a55" stroke-width="15"/><path d="M0 0L2 52L-2 100" stroke="#b87a55" stroke-width="19"/><path d="M0 0L46-4L42 46" stroke="#b87a55" stroke-width="19"/><path d="M0 0L1 28M0 0L34-3" stroke="#2c1a33" stroke-width="30"/><path d="M0-8L9-62" stroke="#fff" stroke-width="42"/><path d="M10-62L44-36L66-68" stroke="#b87a55" stroke-width="15"/><path d="M-3 106H20M40 52H62" stroke="#ffc93c" stroke-width="15"/><circle cx="18" cy="-116" r="26" fill="#b87a55"/><path d="M-8-112C-12-150 40-152 44-122C26-132 8-128-8-112Z" fill="#2c1a33"/></g>
-<!-- jumper -->
-<g transform="translate(596 232) scale(1.2)"><path d="M6-62L-34-60L-62-98" stroke="#e9b48c" stroke-width="15"/><path d="M0 0L-46 22L-92 4" stroke="#e9b48c" stroke-width="19"/><path d="M0 0L54-4L92 36" stroke="#e9b48c" stroke-width="19"/><path d="M0 0L-30 14M0 0L36-3" stroke="#fff" stroke-width="30"/><path d="M0-8L8-62" stroke="#c8401a" stroke-width="42"/><path d="M10-64L48-92L70-134" stroke="#e9b48c" stroke-width="15"/><path d="M-98-2L-104 16M96 42L112 32" stroke="#3a2145" stroke-width="15"/><circle cx="16" cy="-117" r="26" fill="#e9b48c"/><path d="M-10-112C-14-152 40-152 42-124C24-134 6-130-10-112Z" fill="#3a2145"/><path d="M-8-122C-34-128-44-112-52-92" stroke="#3a2145" stroke-width="13"/></g>
-<!-- kicker -->
-<g transform="translate(830 318)"><path d="M6-62L-34-48L-64-68" stroke="#d79a6d" stroke-width="15"/><path d="M0 0L-10 50L-22 100" stroke="#d79a6d" stroke-width="19"/><path d="M0 0L46 26L92 40" stroke="#d79a6d" stroke-width="19"/><path d="M0 0L-6 28M0 0L30 17" stroke="#2c1a33" stroke-width="30"/><path d="M0-8L-4-62" stroke="#ffc93c" stroke-width="42"/><path d="M0-62L36-40L64-58" stroke="#d79a6d" stroke-width="15"/><path d="M-22 106H2M98 42L108 24" stroke="#fff" stroke-width="15"/><circle cx="4" cy="-117" r="26" fill="#d79a6d"/><path d="M-22-110C-28-152 28-152 31-126C12-132-6-128-22-110Z" fill="#1e0f26"/></g>
-<g transform="translate(1000 318)"><circle r="25" fill="#fff"/><path d="M0-10L10-3L6 9H-6L-10-3Z" fill="#2c1a33"/><path d="M0-10V-24M10-3L23-8M6 9L14 20M-6 9L-14 20M-10-3L-23-8" stroke="#2c1a33" stroke-width="3"/></g>
-</svg></section>
+</section>
 
 <style>.three{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:28px 40px;margin-top:36px}.three div{border-top:3px solid var(--ink);padding-top:16px}.three p{margin:0}</style>
 <section id="about"><div class="w"><h2>「からだ・こころ・あたま」を一度に使う</h2>
@@ -123,6 +110,11 @@ table{width:100%;border-collapse:collapse}th,td{padding:14px 8px;border-bottom:1
 <ul><li><a href="https://physitech.1web.jp/gallery.html">フォトギャラリー</a></li><li><a href="https://physitech.1web.jp/blog/">動画</a></li><li><a href="https://physitech.1web.jp/membership.html">メンバーページ（要ログイン）</a></li><li><a href="https://physitech.1web.jp/link/privacy.html">プライバシーポリシー</a></li></ul>
 <ul><li><a href="https://www.kamafuka-sports-hari-kyu-massage.com/">鎌倉深沢スポーツ鍼灸マッサージ院</a></li><li><a href="https://www.agilhythm.com/">アジリズム</a></li><li><a href="https://www.facebook.com/profile.php?id=100057102924280">Facebook</a></li><li><a href="https://instagram.com/kamakuraculture2022.10">Instagram</a></li></ul></div></footer>
 <script>{
+const film=document.getElementById('film'),snd=document.getElementById('snd');
+film.muted=true;
+if(!matchMedia('(prefers-reduced-motion:reduce)').matches)film.play().catch(()=>{});
+snd.onclick=()=>{film.muted=!film.muted;if(!film.muted){film.currentTime=0;film.play().catch(()=>{})}};
+film.onvolumechange=()=>{snd.textContent=film.muted?'音を出す':'音を消す'};
 const d=[["東海大相模高校サッカー部（スポーツ推薦と学力試験の両方に合格）",8],["県中学総体 準優勝、関東大会出場 3名",7],["神奈川県U13セントラルトレセン",7],["相洋高校サッカー部 主将（県1部リーグ）",6],["湘南工科大学附属高校（スポーツ推薦）",6],["湘南高校サッカー部 主将",6],["スペイン3部リーグ所属",5],["横浜F・マリノスユース",4],["東海大相模高校サッカー部（2人目）",3],["日大日吉高校（関東U15リーグ出場）",3],["アーチェリー 国体少年の部出場（ケア対応を含む）",3]];
 document.getElementById('bars').innerHTML=d.map(([n,y])=>`<div class="bar"><div>${n}</div><div><span style="--y:${y/8*100}%">${y}年</span></div></div>`).join('');
 }</script></body></html>
