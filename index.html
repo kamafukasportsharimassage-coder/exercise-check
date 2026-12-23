@@ -562,6 +562,8 @@ function drawCam(cv, lm, cover, people) {
   g.save(); if (camMirror) { g.translate(W,0); g.scale(-1,1); } g.drawImage(src, ox, oy, dw, dh);
   for (const pp of people || []) {
     const L = pp.lm, X = p => ox + p.x*dw, Y = p => oy + p.y*dh;
+    if (pp.hi) { g.lineWidth = Math.max(10, W/35); g.strokeStyle = 'rgba(255,255,255,.75)'; g.lineCap = 'round';
+      for (const [a,b] of BONES) if (vis(L[a]) && vis(L[b])) { g.beginPath(); g.moveTo(X(L[a]),Y(L[a])); g.lineTo(X(L[b]),Y(L[b])); g.stroke(); } }
     g.lineWidth = Math.max(3, W/100); g.strokeStyle = pp.col;
     for (const [a,b] of BONES) if (vis(L[a]) && vis(L[b])) { g.beginPath(); g.moveTo(X(L[a]),Y(L[a])); g.lineTo(X(L[b]),Y(L[b])); g.stroke(); }
     g.fillStyle = pp.col; for (let i=11;i<33;i++) if (vis(L[i])) { g.beginPath(); g.arc(X(L[i]),Y(L[i]), Math.max(3,W/110), 0, 7); g.fill(); }
@@ -736,7 +738,7 @@ function cancel() {
 /* ---------- ライブ／グループチェック（トレーナー1人＋クライアント最大5人） ---------- */
 let trainerSide = 'L', liveStart = 0, trainerBuf = [], liveFacing = 'environment';
 let maxClients = 1, liveTitle = '', liveCtx = null, emaC = {};
-let tracks = [], nextTid = 1, roles = [], manual = {}, excluded = new Set();   // manual: 役割キー → 人のID（タップで指定）
+let tracks = [], nextTid = 1, roles = [], pins = [], hiTid = null;   // pins: タップで指定した人（役割・服の色・位置）
 const CCOL = ['#2be0e0','#7CFC6B','#ff5fa2','#b48cff','#ffe14d'], LET = 'ABCDE';
 const LIVE = { id:'live', custom:true, title:'ライブチェック', pts:[] };
 const hipX = lm => { const x = (lm[23].x + lm[24].x) / 2; return camMirror ? 1 - x : x; };   // 画面で見た左右
@@ -747,7 +749,7 @@ let liveFile = null, liveFileUrl = '', fileAudio = null;
 const fv = $('liveFileVid');
 function resetLive() {
   rec = {}; filters = {}; queue = [LIVE]; qi = 0; mode = 'one'; ema = 0; emaC = {}; trainerBuf = [];
-  tracks = []; roles = []; manual = {}; excluded = new Set(); closeRoleMenu();
+  tracks = []; roles = []; pins = []; hiTid = null; closeRoleMenu();
   $('lGuide').style.display = ''; $('btnLiveGo').classList.remove('on'); $('liveTime').textContent = '00:00'; $('liveScore').textContent = '--'; $('liveMeter').style.width = '0';
   $('liveLb').textContent = maxClients > 1 ? 'クライアント平均のシンクロ率' : 'クライアントのシンクロ率';
 }
@@ -762,16 +764,71 @@ async function openLive(n = 1) {
   try { await startCam(liveFacing, true, true); } catch { $('liveMsg').textContent = 'カメラを使えません。ブラウザのカメラ・マイク許可を確認してください。'; return; }
   kick(); initPose().catch(() => { $('liveMsg').textContent = '姿勢推定の読み込みに失敗しました'; });
 }
-// 人の追跡：前のコマの腰の位置に一番近い人を「同じ人」とみなす
-function trackPeople(dets) {
+// ---- 人の見分け：服の色（胸・お腹・太もも）を記録して、位置＋見た目で同じ人を追い続ける ----
+const sigCv = document.createElement('canvas'); let sigCtx = null, sigData = null, sigW = 0, sigH = 0;
+function grabFrame(S) {
+  const vw = S.videoWidth, vh = S.videoHeight; if (!vw) { sigData = null; return; }
+  sigW = 192; sigH = Math.max(1, Math.round(192 * vh / vw));
+  if (sigCv.width !== sigW || sigCv.height !== sigH) { sigCv.width = sigW; sigCv.height = sigH; }
+  sigCtx ||= sigCv.getContext('2d', { willReadFrequently: true });
+  try { sigCtx.drawImage(S, 0, 0, sigW, sigH); sigData = sigCtx.getImageData(0, 0, sigW, sigH).data; } catch { sigData = null; }
+}
+const REG = [[11,12,23,24,0.08,0.5],[11,12,23,24,0.5,0.95],[23,24,25,26,0.1,0.8]];   // 胸・お腹・太もも
+function signature(lm) {
+  if (!sigData) return null;
+  const out = [];
+  for (const [a,b,c,d,t0,t1] of REG) {
+    if (![a,b,c,d].every(i => vis(lm[i]))) return null;
+    let r = 0, g = 0, bl = 0, n = 0;
+    for (let i = 0; i < 5; i++) for (let j = 0; j < 4; j++) {
+      const u = 0.2 + 0.6 * (i + 0.5) / 5, v = t0 + (t1 - t0) * (j + 0.5) / 4;
+      const x = (lm[a].x*(1-u) + lm[b].x*u)*(1-v) + (lm[c].x*(1-u) + lm[d].x*u)*v;
+      const y = (lm[a].y*(1-u) + lm[b].y*u)*(1-v) + (lm[c].y*(1-u) + lm[d].y*u)*v;
+      const px = Math.round(x * sigW), py = Math.round(y * sigH); if (px < 0 || py < 0 || px >= sigW || py >= sigH) continue;
+      const k = (py * sigW + px) * 4; r += sigData[k]; g += sigData[k+1]; bl += sigData[k+2]; n++;
+    }
+    if (n < 6) return null;
+    r /= n; g /= n; bl /= n; const sum = r + g + bl + 1;
+    out.push(r / sum, g / sum, (r + g + bl) / 765 * 0.6);   // 色味（明るさの影響を抑える）＋明るさ（弱め）
+  }
+  return out;
+}
+const sigDist = (a, b) => { if (!a || !b) return null; let s2 = 0; for (let i = 0; i < a.length; i++) s2 += (a[i] - b[i]) ** 2; return Math.sqrt(s2 / a.length); };
+const mixSig = (a, b, k) => a ? a.map((v, i) => v * (1 - k) + b[i] * k) : b.slice();
+function trackPeople(dets, S) {
+  grabFrame(S);
+  const ds = dets.map(d => ({ d, c: hipC(d), sig: signature(d) }));
   const pairs = [];
-  tracks.forEach((t, ti) => dets.forEach((d, di) => { const c = hipC(d); pairs.push([Math.hypot(c.x - t.x, c.y - t.y), ti, di]); }));
+  tracks.forEach((t, ti) => ds.forEach((o, di) => {
+    const pd = Math.hypot(o.c.x - (t.x + t.vx), o.c.y - (t.y + t.vy)), lim = Math.min(0.45, 0.22 + 0.01 * t.miss);
+    if (pd > lim) return;
+    const ad = sigDist(t.sig, o.sig);
+    if (ad != null && ad > 0.09 && pd > 0.06) return;          // 服の色がはっきり違う人には付け替えない
+    pairs.push([pd / 0.12 + (ad == null ? 0.6 : ad / 0.03), ti, di]);
+  }));
   pairs.sort((a, b) => a[0] - b[0]);
   const ut = new Set(), ud = new Set();
-  for (const [dist, ti, di] of pairs) { if (dist > 0.2 || ut.has(ti) || ud.has(di)) continue; ut.add(ti); ud.add(di); const t = tracks[ti], c = hipC(dets[di]); t.x = c.x; t.y = c.y; t.lm = dets[di]; t.miss = 0; }
-  tracks.forEach((t, ti) => { if (!ut.has(ti)) { t.miss++; t.lm = null; } });
-  dets.forEach((d, di) => { if (!ud.has(di)) { const c = hipC(d); tracks.push({ id: nextTid++, x: c.x, y: c.y, lm: d, miss: 0 }); } });
-  tracks = tracks.filter(t => t.miss < 45);
+  for (const [, ti, di] of pairs) {
+    if (ut.has(ti) || ud.has(di)) continue; ut.add(ti); ud.add(di);
+    const t = tracks[ti], o = ds[di];
+    t.vx = 0.6 * t.vx + 0.4 * (o.c.x - t.x); t.vy = 0.6 * t.vy + 0.4 * (o.c.y - t.y);
+    t.x = o.c.x; t.y = o.c.y; t.lm = o.d; t.miss = 0; if (o.sig) t.sig = mixSig(t.sig, o.sig, 0.1);
+  }
+  tracks.forEach((t, ti) => { if (!ut.has(ti)) { t.miss++; t.lm = null; t.vx *= 0.8; t.vy *= 0.8; } });
+  ds.forEach((o, di) => { if (!ud.has(di)) tracks.push({ id: nextTid++, x: o.c.x, y: o.c.y, vx: 0, vy: 0, lm: o.d, miss: 0, sig: o.sig ? o.sig.slice() : null }); });
+  tracks = tracks.filter(t => t.miss < 150);
+}
+// 見失った人を探し直す：服の色が一番近い人（位置も少し考慮）
+function reid(p, cands) {
+  let best = null, bs = Infinity;
+  for (const t of cands) {
+    const ad = sigDist(p.sig, t.sig), pd = Math.hypot(t.x - p.x, t.y - p.y);
+    const ok = (ad != null && ad < 0.045) || (pd < 0.2 && (ad == null || ad < 0.08));
+    if (!ok) continue;
+    const sc = (ad == null ? 1.5 : ad / 0.03) + pd / 0.25;
+    if (sc < bs) { bs = sc; best = t; }
+  }
+  return best;
 }
 const roleInfo = key => {
   if (key === 'T') return { label:'トレーナー', tag: maxClients > 1 ? 'T' : 'トレーナー', col:'#ff9a2b' };
@@ -779,38 +836,55 @@ const roleInfo = key => {
   return { label: maxClients > 1 ? `クライアント${LET[i]}` : 'クライアント', tag: maxClients > 1 ? LET[i] : 'クライアント', col: CCOL[i] };
 };
 const roleKeys = () => ['T', ...Array.from({ length: maxClients }, (_, i) => 'c' + LET[i])];
+function resolvePins(vis) {
+  const used = new Set();
+  for (const p of pins) {
+    let t = vis.find(x => x.id === p.tid && !used.has(x.id));
+    if (!t) t = reid(p, vis.filter(x => !used.has(x.id) && !pins.some(q => q !== p && q.tid === x.id)));
+    p.seen = !!t;
+    if (t) { p.tid = t.id; p.x = t.x; p.y = t.y; if (t.sig) p.sig = mixSig(p.sig, t.sig, 0.05); used.add(t.id); }
+  }
+  return used;
+}
 function assignRoles() {   // 開始前：タップで指定した人を優先し、残りは左から自動で割り当て
-  const vis = tracks.filter(t => t.lm && !excluded.has(t.id)).sort((a, b) => dispX(a) - dispX(b));
-  const used = new Set(), pick = {};
-  for (const k of roleKeys()) { const t = vis.find(x => x.id === manual[k]); if (t) { pick[k] = t; used.add(t.id); } }
+  const vis = tracks.filter(t => t.lm).sort((a, b) => dispX(a) - dispX(b));
+  const used = resolvePins(vis), pick = {};
+  for (const p of pins) if (p.seen && p.key !== 'x') pick[p.key] = vis.find(t => t.id === p.tid);
   const free = vis.filter(t => !used.has(t.id));
   if (!pick.T && free.length) { const t = trainerSide === 'L' ? free[0] : free[free.length - 1]; pick.T = t; used.add(t.id); }
   const rest = vis.filter(t => !used.has(t.id));
   for (const k of roleKeys().slice(1)) if (!pick[k] && rest.length) pick[k] = rest.shift();
-  roles = roleKeys().filter(k => pick[k]).map(k => ({ key: k, tid: pick[k].id, x: pick[k].x, y: pick[k].y, ...roleInfo(k) }));
+  roles = roleKeys().filter(k => pick[k]).map(k => ({ key: k, tid: pick[k].id, x: pick[k].x, y: pick[k].y, sig: pick[k].sig ? pick[k].sig.slice() : null, pinned: pins.some(p => p.key === k && p.seen), ...roleInfo(k) }));
 }
-function keepRoles() {     // 開始後：見失った人は、近くに現れた人を同じ人として引き継ぐ
-  const used = new Set(roles.map(r => r.tid).filter(id => tracks.some(t => t.id === id && t.lm)));
+function keepRoles() {     // 開始後：見失った人は「服の色＋位置」で同じ人を探して引き継ぐ
+  const visible = tracks.filter(t => t.lm);
+  const used = new Set(roles.map(r => r.tid).filter(id => visible.some(t => t.id === id)));
   for (const r of roles) {
-    let t = tracks.find(x => x.id === r.tid && x.lm);
-    if (!t) { let best = null, bd = 0.25; for (const x of tracks) { if (!x.lm || used.has(x.id)) continue; const d = Math.hypot(x.x - r.x, x.y - r.y); if (d < bd) { bd = d; best = x; } } if (best) { r.tid = best.id; used.add(best.id); t = best; } }
-    if (t) { r.x = t.x; r.y = t.y; }
+    let t = visible.find(x => x.id === r.tid);
+    if (t && r.sig && t.sig) {   // 交差などで別の人に入れ替わっていないか確認
+      const ad = sigDist(r.sig, t.sig);
+      r.bad = ad > 0.07 ? (r.bad || 0) + 1 : 0;
+      if (r.bad > 8) { const alt = reid(r, visible.filter(x => !used.has(x.id))); if (alt && sigDist(r.sig, alt.sig) < ad * 0.6) { used.delete(t.id); t = alt; r.tid = alt.id; used.add(alt.id); delete filters[r.key]; } r.bad = 0; }
+    }
+    if (!t) { const alt = reid(r, visible.filter(x => !used.has(x.id))); if (alt) { r.tid = alt.id; used.add(alt.id); t = alt; delete filters[r.key]; } }
+    if (t) { r.x = t.x; r.y = t.y; if (t.sig && !r.bad) r.sig = mixSig(r.sig, t.sig, 0.03); }
   }
 }
 function liveFrame() {
   let dets = [];
   const S = liveFile ? fv : cam;
   if (vidLm && S.readyState >= 2) { try { dets = detect(vidLm, S); } catch {} }
-  trackPeople(dets);
+  trackPeople(dets, S);
   if (phase === 'live') keepRoles(); else assignRoles();
   const lmOf = r => { const t = tracks.find(x => x.id === r.tid && x.lm); return t ? smooth(r.key, t.lm) : null; };
   const T = roles.find(r => r.key === 'T'), tlm = T ? lmOf(T) : null;
   const cls = roles.filter(r => r.key !== 'T').map(r => ({ r, lm: lmOf(r) }));
   const people = [];
-  if (tlm) people.push({ lm: tlm, col: T.col, label: maxClients > 1 ? 'T' : T.label });
-  for (const c of cls) if (c.lm) { const e = emaC[c.r.key]; people.push({ lm: c.lm, col: c.r.col, label: phase === 'live' && e ? `${c.r.tag} ${Math.round(e*100)}%` : c.r.tag }); }
+  const mark = r => phase !== 'live' && r.pinned ? ' ✓' : '';
+  if (tlm) people.push({ lm: tlm, col: T.col, hi: T.tid === hiTid, label: (maxClients > 1 ? 'T' : T.label) + mark(T) });
+  for (const c of cls) if (c.lm) { const e = emaC[c.r.key]; people.push({ lm: c.lm, col: c.r.col, hi: c.r.tid === hiTid, label: phase === 'live' && e ? `${c.r.tag} ${Math.round(e*100)}%` : c.r.tag + mark(c.r) }); }
   const roleT = new Set(roles.map(r => r.tid));
-  for (const t of tracks) if (t.lm && !roleT.has(t.id)) people.push({ lm: t.lm, col:'#cccccc', label:'対象外' });
+  for (const t of tracks) if (t.lm && !roleT.has(t.id)) people.push({ lm: t.lm, col:'#cccccc', hi: t.id === hiTid, label:'対象外' });
   drawCam($('cvLive'), null, true, people);
   const nC = cls.filter(c => c.lm).length, ok = !!(tlm && nC);
   if (phase === 'live' && liveRec) composeRec(ok);
@@ -988,29 +1062,35 @@ $('btnLiveGo').addEventListener('click', () => {
   if (phase === 'live') { if (liveHas()) finish(); else { $('liveMsg').textContent = 'まだ採点データが足りません'; } }
   else if (phase === 'live-ready') countdown($('count3'), startLive);
 });
-const setSide = v => { trainerSide = v; delete manual.T; $('sideL').classList.toggle('on', v === 'L'); $('sideR').classList.toggle('on', v === 'R'); };
-function personAt(e) {
-  const r = $('cvLive').getBoundingClientRect(); let px = (e.clientX - r.left) * drawMap.dpr; const py = (e.clientY - r.top) * drawMap.dpr;
-  if (camMirror) px = drawMap.W - px;
-  const nx = (px - drawMap.ox) / drawMap.dw, ny = (py - drawMap.oy) / drawMap.dh;
-  let best = null, bd = 0.25;
-  for (const t of tracks) { if (!t.lm) continue; let x0=1,x1=0,y0=1,y1=0; for (const p of t.lm) { x0=Math.min(x0,p.x); x1=Math.max(x1,p.x); y0=Math.min(y0,p.y); y1=Math.max(y1,p.y); }
-    const d = (nx >= x0 && nx <= x1 && ny >= y0 && ny <= y1) ? 0 : Math.hypot(nx - t.x, ny - t.y); if (d < bd) { bd = d; best = t; } }
+const setSide = v => { trainerSide = v; pins = pins.filter(p => p.key !== 'T'); $('sideL').classList.toggle('on', v === 'L'); $('sideR').classList.toggle('on', v === 'R'); };
+function personAt(e) {   // タップ位置から一番近い「骨格の線」を持つ人を選ぶ
+  const r = $('cvLive').getBoundingClientRect(), m = drawMap;
+  const tx = (e.clientX - r.left) * m.dpr, ty = (e.clientY - r.top) * m.dpr;
+  const P = p => { let x = m.ox + p.x * m.dw; if (camMirror) x = m.W - x; return [x, m.oy + p.y * m.dh]; };
+  const segD = (a, b) => { const dx = b[0]-a[0], dy = b[1]-a[1], L2 = dx*dx + dy*dy || 1; const k = Math.max(0, Math.min(1, ((tx-a[0])*dx + (ty-a[1])*dy) / L2)); return Math.hypot(tx - a[0] - k*dx, ty - a[1] - k*dy); };
+  let best = null, bd = 70 * m.dpr;
+  for (const t of tracks) {
+    if (!t.lm) continue; const L = t.lm; let d = Infinity;
+    for (const [a, b] of BONES) if (vis(L[a]) && vis(L[b])) d = Math.min(d, segD(P(L[a]), P(L[b])));
+    const hd = P(L[0]); d = Math.min(d, Math.hypot(tx - hd[0], ty - hd[1]) - 25 * m.dpr);   // 頭のまわりも当たりに
+    if (d < bd) { bd = d; best = t; }
+  }
   return best;
 }
 let menuTid = null;
-function closeRoleMenu() { const m = $('roleMenu'); if (m) m.hidden = true; menuTid = null; }
+function closeRoleMenu() { const m = $('roleMenu'); if (m) m.hidden = true; menuTid = null; clearTimeout(closeRoleMenu.t); closeRoleMenu.t = setTimeout(() => { if (menuTid == null) hiTid = null; }, 900); }
 function openRoleMenu(t, e) {
-  menuTid = t.id;
-  const cur = roles.find(r => r.tid === t.id)?.key;
+  menuTid = t.id; hiTid = t.id;
+  const cur = roles.find(r => r.tid === t.id)?.key, pinned = pins.find(p => p.tid === t.id);
   const opts = roleKeys().map(k => ({ k, ...roleInfo(k) }));
   const live = phase === 'live';
-  $('roleMenu').innerHTML = '<div class="rmh">この人を指定</div>' + opts.map(o => `<button data-role="${o.k}" style="--c:${o.col}" class="${o.k === cur ? 'on' : ''}"><i></i>${esc(o.label)}</button>`).join('')
+  $('roleMenu').innerHTML = `<div class="rmh">光っている人を指定（現在：${cur ? esc(roleInfo(cur).label) + (pinned ? '・指定済み' : '・自動') : pinned?.key === 'x' ? '対象外' : '未割り当て'}）</div>` + opts.map(o => `<button data-role="${o.k}" style="--c:${o.col}" class="${o.k === cur ? 'on' : ''}"><i></i>${esc(o.label)}</button>`).join('')
     + (live ? '' : '<button data-role="x" style="--c:#cccccc"><i></i>対象外（採点しない）</button><button data-role="auto" class="sub">自動に戻す</button>');
   const m = $('roleMenu'), sr = $('liveScr').getBoundingClientRect();
   m.hidden = false;
   const w = m.offsetWidth, h = m.offsetHeight;
-  m.style.left = Math.max(8, Math.min(sr.width - w - 8, e.clientX - sr.left - w / 2)) + 'px';
+  const tx = e.clientX - sr.left, side = tx > sr.width / 2 ? tx - w - 50 : tx + 50;   // 光っている人を隠さないよう横に出す
+  m.style.left = Math.max(8, Math.min(sr.width - w - 8, side)) + 'px';
   m.style.top = Math.max(8, Math.min(sr.height - h - 8, e.clientY - sr.top - h / 2)) + 'px';
 }
 function setRole(tid, key) {
@@ -1018,15 +1098,16 @@ function setRole(tid, key) {
     const r = roles.find(x => x.key === key); if (!r) return;
     const other = roles.find(x => x.tid === tid); const t = tracks.find(x => x.id === tid);
     if (other && other !== r) { other.tid = r.tid; other.x = r.x; other.y = r.y; }
-    r.tid = tid; if (t) { r.x = t.x; r.y = t.y; }
+    r.tid = tid; r.bad = 0; if (t) { r.x = t.x; r.y = t.y; r.sig = t.sig ? t.sig.slice() : r.sig; }
+    if (other && other !== r) { const ot = tracks.find(x => x.id === other.tid); other.sig = ot?.sig ? ot.sig.slice() : other.sig; other.bad = 0; }
     delete filters[r.key]; if (other) delete filters[other.key];
     toast(`${r.label}を指定し直しました`); return;
   }
-  for (const k of Object.keys(manual)) if (manual[k] === tid) delete manual[k];
-  excluded.delete(tid);
-  if (key === 'x') { excluded.add(tid); toast('この人は採点しません'); return; }
+  const tr = tracks.find(x => x.id === tid);
+  pins = pins.filter(p => p.tid !== tid && (key === 'x' || key === 'auto' || p.key !== key));
   if (key === 'auto') { toast('自動の割り当てに戻しました'); return; }
-  manual[key] = tid;
+  pins.push({ key, tid, x: tr?.x ?? 0.5, y: tr?.y ?? 0.5, sig: tr?.sig ? tr.sig.slice() : null, seen: true });
+  if (key === 'x') { toast('この人は採点しません'); return; }
   if (key === 'T') { $('sideL').classList.remove('on'); $('sideR').classList.remove('on'); }
   toast(`${roleInfo(key).label}に指定しました`);
 }
