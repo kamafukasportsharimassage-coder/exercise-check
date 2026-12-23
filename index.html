@@ -184,7 +184,12 @@ h2{font-size:18px;margin:8px 0 10px}
 .lbar .row3{display:grid;grid-template-columns:1fr auto 1fr;gap:12px;align-items:center;margin-top:10px}
 .lbar .sm{background:rgba(255,255,255,.18);color:#fff;font-size:13px;padding:0 10px}
 .lbar .cap{color:#fff;font-size:12px;text-align:center;margin-bottom:6px;opacity:.85}
-#roleMenu[hidden],#frzBanner[hidden]{display:none!important}
+#roleMenu[hidden],#frzBanner[hidden],#lpRing[hidden]{display:none!important}
+#cvLive{touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+#lpRing{position:absolute;z-index:7;width:84px;height:84px;margin:-42px 0 0 -42px;border-radius:50%;pointer-events:none;background:conic-gradient(var(--ok) calc(var(--p,0)*1%),rgba(255,255,255,.25) 0);-webkit-mask:radial-gradient(circle,transparent 30px,#000 31px);mask:radial-gradient(circle,transparent 30px,#000 31px)}
+@property --p{syntax:'<number>';inherits:false;initial-value:0}
+#lpRing.go{animation:lpfill .5s linear forwards}
+@keyframes lpfill{to{--p:100}}
 .side button.frz{background:#fff;color:var(--ai);font-weight:900}
 .side button.frz.on{background:var(--ok);color:#fff}
 #frzBanner{position:absolute;left:50%;top:calc(env(safe-area-inset-top) + 100px);transform:translateX(-50%);z-index:6;background:rgba(25,196,90,.95);color:#fff;font-size:14px;padding:8px 14px;border-radius:999px;white-space:nowrap;max-width:94vw;overflow:hidden;text-overflow:ellipsis;box-shadow:0 4px 16px rgba(0,0,0,.35)}
@@ -212,8 +217,9 @@ h2{font-size:18px;margin:8px 0 10px}
   <div class="count" id="count3" style="z-index:6"></div>
   <div id="roleMenu" hidden></div>
   <div id="frzBanner" hidden><b>静止中</b>　人をタップして役割を指定 → 終わったら「▶ 指定完了」</div>
+  <div id="lpRing" hidden></div>
   <div class="lbar">
-    <div class="cap">トレーナーの位置（画面で見て）・人をタップすると役割を指定できます</div>
+    <div class="cap">トレーナーの位置（画面で見て）・人を長押しすると画面が止まり、役割を指定できます</div>
     <div class="side"><button id="sideL" class="on">◀ 左端がトレーナー</button><button id="btnFreeze" class="frz">⏸ 静止して指定</button><button id="sideR">右端がトレーナー ▶</button></div>
     <div class="row3">
       <button class="sm" id="btnFlip2">カメラ切替</button>
@@ -768,7 +774,7 @@ async function openLive(n = 1) {
   show('liveScr'); phase = 'live-ready'; resetLive();
   $('lGuide').querySelector('.big').innerHTML = n > 1 ? 'トレーナーとクライアント（最大5人）が<br>横一列に並んで全身を映す' : 'トレーナーとクライアントが<br>並んで全身を映す';
   $('lGuide').querySelector('ul').innerHTML = (n > 1 ? '<li>全員の頭から足先まで入るよう、スマホを横向きにして離れて置いてください</li><li>人が重ならないよう、少しずつ間をあけて並びます</li>' : '<li>スマホは横向きにすると2人が入りやすくなります</li>')
-    + '<li>「⏸ 静止して指定」（または人をタップ）で画面を止め、人を選んで「トレーナー」「クライアントA・B…」「対象外」を指定 →「▶ 指定完了」で再開</li><li>●で開始（録画も同時にスタート）、■で終了すると結果と録画が出ます</li>';
+    + '<li>人を長押し（または「⏸ 静止して指定」）で画面を止め、人を選んで「トレーナー」「クライアントA・B…」「対象外」を指定 →「▶ 指定完了」で再開</li><li>●で開始（録画も同時にスタート）、■で終了すると結果と録画が出ます</li>';
   $('liveMsg').textContent = 'カメラを準備しています…';
   try { await startCam(liveFacing, true, true); } catch { $('liveMsg').textContent = 'カメラを使えません。ブラウザのカメラ・マイク許可を確認してください。'; return; }
   kick(); initPose().catch(() => { $('liveMsg').textContent = '姿勢推定の読み込みに失敗しました'; });
@@ -940,7 +946,7 @@ async function openLiveFile(file, n = 1) {
   show('liveScr'); phase = 'live-ready'; resetLive();
   $('btnFlip2').style.visibility = 'hidden';
   $('lGuide').querySelector('.big').innerHTML = n > 1 ? '動画の中のトレーナーと<br>クライアント（最大5人）を確認' : '動画の中のトレーナーと<br>クライアントを確認';
-  $('lGuide').querySelector('ul').innerHTML = `<li>「⏸ 静止して指定」（または人をタップ）で画面を止め、人を選んで「トレーナー」「クライアントA・B…」「対象外」を指定 →「▶ 指定完了」で再開${n > 1 ? '（クライアントは左から A〜E、最大5人まで自動で認識）' : ''}</li><li>●で動画を最初から再生して採点します（最後まで再生すると結果が出ます）</li><li>途中で■を押すと、そこまでで採点します</li>`;
+  $('lGuide').querySelector('ul').innerHTML = `<li>人を長押し（または「⏸ 静止して指定」）で画面を止め、人を選んで「トレーナー」「クライアントA・B…」「対象外」を指定 →「▶ 指定完了」で再開${n > 1 ? '（クライアントは左から A〜E、最大5人まで自動で認識）' : ''}</li><li>●で動画を最初から再生して採点します（最後まで再生すると結果が出ます）</li><li>途中で■を押すと、そこまでで採点します</li>`;
   $('liveMsg').textContent = '動画を読み込んでいます…';
   drawSrc = fv; camMirror = false; fv.muted = false; fv.src = liveFileUrl;
   try { await new Promise((ok, ng) => { fv.onloadeddata = ok; fv.onerror = ng; }); } catch { $('liveMsg').textContent = 'この動画は読み込めませんでした（MP4 形式がおすすめです）'; return; }
@@ -1145,12 +1151,28 @@ function setRole(tid, key) {
   if (key === 'T') { $('sideL').classList.remove('on'); $('sideR').classList.remove('on'); }
   toast(`${roleInfo(key).label}に指定しました`);
 }
+// 長押し（0.5秒）で画面を止めて、その人を指定する。静止中は軽いタップでも選べる
+const LP_MS = 500;
+let lp = null;
+function lpCancel() { if (lp) { clearTimeout(lp.timer); lp = null; } $('lpRing').hidden = true; }
+function selectAt(pt) {
+  if (!frozen) freeze();
+  const t = personAt(pt);
+  if (t) openRoleMenu(t, pt); else { closeRoleMenu(); toast('人の上を長押ししてください'); }
+}
 $('cvLive').addEventListener('pointerdown', e => {
   if (!(phase === 'live-ready' || phase === 'live') || !drawMap) return;
-  const t = personAt(e);   // タップした瞬間の人を選んでから、画面を止める
-  if (!frozen) freeze();
-  if (t) openRoleMenu(t, e); else closeRoleMenu();
+  lpCancel();
+  const pt = { clientX: e.clientX, clientY: e.clientY };
+  if (frozen) { const t = personAt(pt); if (t) openRoleMenu(t, pt); else closeRoleMenu(); return; }
+  const ring = $('lpRing'), sr = $('liveScr').getBoundingClientRect();
+  ring.style.left = (e.clientX - sr.left) + 'px'; ring.style.top = (e.clientY - sr.top) + 'px';
+  ring.hidden = false; ring.classList.remove('go'); void ring.offsetWidth; ring.classList.add('go');
+  lp = { x: e.clientX, y: e.clientY, timer: setTimeout(() => { lp = null; $('lpRing').hidden = true; try { navigator.vibrate?.(30); } catch {} selectAt(pt); }, LP_MS) };
 });
+$('cvLive').addEventListener('pointermove', e => { if (lp && Math.hypot(e.clientX - lp.x, e.clientY - lp.y) > 18) lpCancel(); });
+for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) $('cvLive').addEventListener(ev, () => { if (lp) { lpCancel(); if (!frozen) toast('指定するときは、人を長押ししてください'); } });
+$('cvLive').addEventListener('contextmenu', e => e.preventDefault());
 $('roleMenu').addEventListener('click', e => { const b = e.target.closest('[data-role]'); if (!b || menuTid == null) return; if (b.dataset.role === 'done') { unfreeze(); return; } setRole(menuTid, b.dataset.role); closeRoleMenu(); hiTid = null; });
 $('sideL').addEventListener('click', () => setSide('L'));
 $('sideR').addEventListener('click', () => setSide('R'));
