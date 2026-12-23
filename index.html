@@ -223,7 +223,7 @@ h2{font-size:18px;margin:8px 0 10px}
 #frzBanner{position:absolute;left:50%;top:calc(env(safe-area-inset-top) + 100px);transform:translateX(-50%);z-index:6;background:rgba(25,196,90,.95);color:#fff;font-size:14px;padding:8px 14px;border-radius:999px;white-space:nowrap;max-width:94vw;overflow:hidden;text-overflow:ellipsis;box-shadow:0 4px 16px rgba(0,0,0,.35)}
 #cvLive.frozen{outline:6px solid var(--ok);outline-offset:-6px}
 #roleMenu .done{margin-top:4px;background:var(--ok);justify-content:center;color:#fff;font-weight:900}
-#roleMenu{position:absolute;z-index:8;background:rgba(20,23,46,.96);border-radius:14px;padding:8px;width:220px;box-shadow:0 10px 30px rgba(0,0,0,.5);max-height:80%;overflow:auto}
+#roleMenu{position:absolute;z-index:12;background:rgba(20,23,46,.96);border-radius:14px;padding:8px;width:220px;box-shadow:0 10px 30px rgba(0,0,0,.5);max-height:80%;overflow:auto}
 #roleMenu .rmh{color:#fff;font-size:12px;opacity:.75;padding:4px 6px 6px}
 #roleMenu button{display:flex;align-items:center;gap:10px;width:100%;background:none;color:#fff;font-size:15px;font-weight:700;text-align:left;padding:0 8px;min-height:42px;border-radius:8px}
 #roleMenu button i{width:14px;height:14px;border-radius:50%;background:var(--c);flex:none}
@@ -384,7 +384,7 @@ h2{font-size:18px;margin:8px 0 10px}
 
 <script type="module">
 /* ---------- バージョンと自動更新（古い版が残らないように） ---------- */
-const APP_VER = '2026.12.23-18';
+const APP_VER = '2026.12.23-19';
 {
   const reload = () => { location.replace(location.pathname + '?v=' + Date.now()); };
   addEventListener('DOMContentLoaded', () => {});
@@ -1168,25 +1168,59 @@ $('btnLiveGo').addEventListener('click', () => {
   else if (phase === 'live-ready') countdown($('count3'), startLive);
 });
 const setSide = v => { trainerSide = v; pins = pins.filter(p => p.key !== 'T'); $('sideL').classList.toggle('on', v === 'L'); $('sideR').classList.toggle('on', v === 'R'); };
-function personAt(e) {   // タップ位置から一番近い「骨格の線」を持つ人を選ぶ
-  const r = $('cvLive').getBoundingClientRect(), m = drawMap;
-  const tx = (e.clientX - r.left) * m.dpr, ty = (e.clientY - r.top) * m.dpr;
+// 長押しした人の判定：頭（円）・胴体（四角形）・手足（太さのある線）で「体の形」を作り、指がその中にあるかで判定
+function hitScores(pt) {
+  const r = $('cvLive').getBoundingClientRect(), m = drawMap; if (!m) return [];
+  const tx = (pt.clientX - r.left) * m.dpr, ty = (pt.clientY - r.top) * m.dpr;
   const P = p => { let x = m.ox + p.x * m.dw; if (camMirror) x = m.W - x; return [x, m.oy + p.y * m.dh]; };
   const segD = (a, b) => { const dx = b[0]-a[0], dy = b[1]-a[1], L2 = dx*dx + dy*dy || 1; const k = Math.max(0, Math.min(1, ((tx-a[0])*dx + (ty-a[1])*dy) / L2)); return Math.hypot(tx - a[0] - k*dx, ty - a[1] - k*dy); };
-  let best = null, bd = Infinity;
+  const inPoly = pts => { let c = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const [xi, yi] = pts[i], [xj, yj] = pts[j]; if ((yi > ty) !== (yj > ty) && tx < (xj - xi) * (ty - yi) / (yj - yi) + xi) c = !c; } return c; };
+  const out = [];
   for (const t of tracks) {
-    if (!t.lm) continue; const L = t.lm; let d = Infinity;
-    for (const [a, b] of BONES) if (vis(L[a]) && vis(L[b])) d = Math.min(d, segD(P(L[a]), P(L[b])));
-    const hd = P(L[0]); d = Math.min(d, Math.hypot(tx - hd[0], ty - hd[1]) - 25 * m.dpr);   // 頭のまわりも当たりに
-    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;   // 体の範囲（少し広め）の中なら優先
-    for (const p of L) if (vis(p)) { const q = P(p); x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]); }
-    const pad = (x1 - x0) * 0.25; if (tx >= x0 - pad && tx <= x1 + pad && ty >= y0 - pad && ty <= y1 + pad) d -= 40 * m.dpr;
-    if (d < bd) { bd = d; best = t; }
+    if (!t.lm) continue; const L = t.lm, Q = i => P(L[i]);
+    const sw = vis(L[11]) && vis(L[12]) ? Math.hypot(Q(11)[0] - Q(12)[0], Q(11)[1] - Q(12)[1]) : 40 * m.dpr;
+    const limbR = Math.max(sw * 0.3, 12 * m.dpr), headR = Math.max(sw * 0.55, 18 * m.dpr);
+    let d = Infinity;
+    for (const [a, b] of BONES) if (vis(L[a]) && vis(L[b])) d = Math.min(d, segD(Q(a), Q(b)) - limbR);
+    if (vis(L[0])) d = Math.min(d, Math.hypot(tx - Q(0)[0], ty - Q(0)[1]) - headR);
+    if ([11,12,24,23].every(i => vis(L[i])) && inPoly([Q(11), Q(12), Q(24), Q(23)])) d = Math.min(d, -sw * 0.5);   // 胴体の中
+    const c = [11,12,23,24].every(i => vis(L[i])) ? [(Q(11)[0]+Q(12)[0]+Q(23)[0]+Q(24)[0])/4, (Q(11)[1]+Q(12)[1]+Q(23)[1]+Q(24)[1])/4] : Q(0);
+    out.push({ t, d, cd: Math.hypot(tx - c[0], ty - c[1]), px: m.dpr });
   }
-  return best;   // 誰かが映っていれば、必ず一番近い人を返す
+  return out.sort((a, b) => (a.d < 0 && b.d < 0) ? a.cd - b.cd : a.d - b.d);   // 体の中に入っている人を優先（重なりは胴体の中心に近い人）
+}
+function personAt(pt) { const h = hitScores(pt); return h.length ? h[0].t : null; }
+// 押した場所の周りを拡大して、もう一度骨格を探す（小さく映る人・重なっている人を拾う）
+const zoomCv = document.createElement('canvas');
+function zoomDetect(pt) {
+  if (!camLm || !drawMap) return null;
+  const src = frozen ? frameCv : (liveFile ? fv : cam), vw = src.videoWidth || src.width, vh = src.videoHeight || src.height; if (!vw) return null;
+  const r = $('cvLive').getBoundingClientRect(), m = drawMap;
+  let px = (pt.clientX - r.left) * m.dpr; const py = (pt.clientY - r.top) * m.dpr; if (camMirror) px = m.W - px;
+  const nx = (px - m.ox) / m.dw, ny = (py - m.oy) / m.dh;
+  const sw = Math.min(vw, vh) * 0.9, sh = sw * 1.4 > vh ? vh : sw * 1.4;
+  const sx = Math.max(0, Math.min(vw - sw * 0.6, nx * vw - sw * 0.3)), sy = Math.max(0, Math.min(vh - sh, ny * vh - sh * 0.45));
+  const cw = Math.min(sw * 0.6, vw - sx);
+  zoomCv.width = 384; zoomCv.height = Math.round(384 * sh / cw);
+  zoomCv.getContext('2d').drawImage(src, sx, sy, cw, sh, 0, 0, zoomCv.width, zoomCv.height);
+  let res; try { res = camLm.detectForVideo(zoomCv, ts()); } catch { return null; }
+  const lm = res.landmarks?.[0]; if (!lm) return null;
+  const full = lm.map(p => ({ x: (sx + p.x * cw) / vw, y: (sy + p.y * sh) / vh, z: p.z, visibility: p.visibility }));
+  full.wl = res.worldLandmarks?.[0] || null;
+  const c = hipC(full);
+  if (tracks.some(t => t.lm && Math.hypot(hipC(t.lm).x - c.x, hipC(t.lm).y - c.y) < 0.06)) return null;   // すでに見つかっている人
+  grabFrame(src);
+  const t = { id: nextTid++, x: c.x, y: c.y, vx: 0, vy: 0, lm: full, miss: 0, sig: signature(full) };
+  tracks.push(t); toast('拡大して人を見つけました'); return t;
+}
+// 長押しした人を確定：体の形に入っていなければ拡大して探し直す
+function pickPerson(pt) {
+  const h = hitScores(pt), near = h[0];
+  if (near && near.d <= 6 * near.px) return near.t;
+  return zoomDetect(pt) || (near && near.d < 80 * near.px ? near.t : null);
 }
 let menuTid = null;
-function closeRoleMenu() { const m = $('roleMenu'); if (m) m.hidden = true; menuTid = null; clearTimeout(closeRoleMenu.t); closeRoleMenu.t = setTimeout(() => { if (menuTid == null) hiTid = null; }, 900); }
+function closeRoleMenu() { const m = $('roleMenu'); if (m) m.hidden = true; menuTid = null; clearTimeout(closeRoleMenu.t); closeRoleMenu.t = setTimeout(() => { if (menuTid == null && !frozen && !lp) hiTid = null; }, 900); }
 function openRoleMenu(t, e) {
   menuTid = t.id; hiTid = t.id;
   const cur = roles.find(r => r.tid === t.id)?.key, pinned = pins.find(p => p.tid === t.id);
@@ -1310,25 +1344,41 @@ function setRole(tid, key) {
 const LP_MS = 500;
 let lp = null;
 function lpCancel() { if (lp) { clearTimeout(lp.timer); lp = null; } $('lpRing').hidden = true; }
-function selectAt(pt) {
-  const t = personAt(pt);   // 長押しした瞬間の人
-  if (!frozen) freeze();
-  if (t) focusCard(t.id); else toast('人が見つかりません。全身が映るようにしてください');
+function lpStart(pt) {
+  const ring = $('lpRing'), sr = $('liveScr').getBoundingClientRect();
+  ring.style.left = (pt.clientX - sr.left) + 'px'; ring.style.top = (pt.clientY - sr.top) + 'px';
+  ring.hidden = false; ring.classList.remove('go'); void ring.offsetWidth; ring.classList.add('go');
+  const cand = personAt(pt); hiTid = cand ? cand.id : null;   // 押している間、選ばれる人が白く光る
+  if (lp) clearTimeout(lp.timer);
+  lp = { x: pt.clientX, y: pt.clientY, pt, timer: setTimeout(() => lpFire(), LP_MS) };
 }
+function lpFire() {
+  const pt = lp.pt; lp = null; $('lpRing').hidden = true;
+  try { navigator.vibrate?.(30); } catch {}
+  if (!frozen) freeze();
+  const t = pickPerson(pt);
+  if (!t) { hiTid = null; toast('人が見つかりません。体の上を長押ししてください'); return; }
+  hiTid = t.id; renderPick(); focusCard(t.id);
+  openRoleMenu(t, pt);   // 長押しした人をその場で指定
+}
+function selectAt(pt) { lp = { pt }; lpFire(); }
 $('cvLive').addEventListener('pointerdown', e => {
   if (!(phase === 'live-ready' || phase === 'live') || !drawMap) return;
-  lpCancel();
-  const pt = { clientX: e.clientX, clientY: e.clientY };
-  if (frozen) { const t = personAt(pt); if (t) focusCard(t.id); return; }
-  const ring = $('lpRing'), sr = $('liveScr').getBoundingClientRect();
-  ring.style.left = (e.clientX - sr.left) + 'px'; ring.style.top = (e.clientY - sr.top) + 'px';
-  ring.hidden = false; ring.classList.remove('go'); void ring.offsetWidth; ring.classList.add('go');
-  lp = { x: e.clientX, y: e.clientY, timer: setTimeout(() => { lp = null; $('lpRing').hidden = true; try { navigator.vibrate?.(30); } catch {} selectAt(pt); }, LP_MS) };
+  closeRoleMenu(); lpCancel();
+  lpStart({ clientX: e.clientX, clientY: e.clientY });
 });
-$('cvLive').addEventListener('pointermove', e => { if (lp && Math.hypot(e.clientX - lp.x, e.clientY - lp.y) > 18) lpCancel(); });
-for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) $('cvLive').addEventListener(ev, () => { if (lp) { lpCancel(); if (!frozen) toast('指定するときは、人を長押ししてください'); } });
+$('cvLive').addEventListener('pointermove', e => {   // 指をずらすと狙い直し（タイマーもやり直し）
+  if (!lp) return;
+  if (Math.hypot(e.clientX - lp.x, e.clientY - lp.y) > 18) lpStart({ clientX: e.clientX, clientY: e.clientY });
+});
+for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) $('cvLive').addEventListener(ev, () => {
+  if (!lp) return;
+  const pt = lp.pt; lpCancel();
+  if (frozen) { const t = personAt(pt); if (t) focusCard(t.id); }   // 静止中の軽いタップ：写真カードを表示
+  else { hiTid = null; toast('指定するときは、人を長押ししてください'); }
+});
 $('cvLive').addEventListener('contextmenu', e => e.preventDefault());
-$('roleMenu').addEventListener('click', e => { const b = e.target.closest('[data-role]'); if (!b || menuTid == null) return; if (b.dataset.role === 'done') { unfreeze(); return; } setRole(menuTid, b.dataset.role); closeRoleMenu(); hiTid = null; });
+$('roleMenu').addEventListener('click', e => { const b = e.target.closest('[data-role]'); if (!b || menuTid == null) return; if (b.dataset.role === 'done') { unfreeze(); return; } const tid = menuTid; setRole(tid, b.dataset.role); closeRoleMenu(); if (frozen) { hiTid = tid; renderPick(); } else hiTid = null; });
 $('sideL').addEventListener('click', () => setSide('L'));
 $('sideR').addEventListener('click', () => setSide('R'));
 $('btnFlip2').addEventListener('click', async () => { if (phase !== 'live-ready') return; liveFacing = liveFacing === 'user' ? 'environment' : 'user'; try { await startCam(liveFacing, true, true); } catch { $('liveMsg').textContent = 'カメラを切り替えられませんでした'; } });
