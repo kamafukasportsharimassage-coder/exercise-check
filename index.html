@@ -185,6 +185,8 @@ h2{font-size:18px;margin:8px 0 10px}
 .lbar .sm{background:rgba(255,255,255,.18);color:#fff;font-size:13px;padding:0 10px}
 .lbar .cap{color:#fff;font-size:12px;text-align:center;margin-bottom:6px;opacity:.85}
 #roleMenu[hidden],#frzBanner[hidden],#lpRing[hidden]{display:none!important}
+.scbtn{display:inline-block;vertical-align:middle;margin-left:10px;min-height:30px;padding:0 12px;border-radius:999px;font-size:13px;font-weight:900;background:var(--ok);color:#fff}
+.scbtn[aria-pressed=false]{background:rgba(255,255,255,.2);color:#fff;font-weight:700}
 #cvLive{touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 #lpRing{position:absolute;z-index:7;width:84px;height:84px;margin:-42px 0 0 -42px;border-radius:50%;pointer-events:none;background:conic-gradient(var(--ok) calc(var(--p,0)*1%),rgba(255,255,255,.25) 0);-webkit-mask:radial-gradient(circle,transparent 30px,#000 31px);mask:radial-gradient(circle,transparent 30px,#000 31px)}
 @property --p{syntax:'<number>';inherits:false;initial-value:0}
@@ -207,7 +209,7 @@ h2{font-size:18px;margin:8px 0 10px}
 </style>
 <section id="liveScr" class="scr full">
   <canvas id="cvLive"></canvas>
-  <div class="rtop"><div><b id="liveMsg">カメラを準備しています…</b><br><span class="rtime" id="liveTime" style="font-size:18px">00:00</span></div>
+  <div class="rtop"><div><b id="liveMsg">カメラを準備しています…</b><br><span class="rtime" id="liveTime" style="font-size:18px">00:00</span><button id="btnScores" class="scbtn" aria-pressed="true">頭上の点数：ON</button></div>
     <div class="lhud"><div class="lb" id="liveLb">クライアントのシンクロ率</div><div class="sc"><span id="liveScore">--</span><small>%</small></div></div></div>
   <div class="lmeter"><i id="liveMeter"></i></div>
   <div class="lguide" id="lGuide">
@@ -590,9 +592,19 @@ function drawCam(cv, lm, cover, people) {
   g.restore();
   for (const pp of people || []) {   // 名札（文字は反転させずに描く）
     let top = 1, cx = 0, n = 0; for (const p of pp.lm.slice(0, 11)) { top = Math.min(top, p.y); cx += p.x; n++; }
-    let x = ox + (cx/n)*dw; if (camMirror) x = W - x; const y = Math.max(28*dpr, oy + top*dh - 30*dpr);
+    const hasSc = pp.score !== undefined;
+    let x = ox + (cx/n)*dw; if (camMirror) x = W - x; const y = Math.max((hasSc ? 66 : 28)*dpr, oy + top*dh - 30*dpr);
     g.font = `900 ${Math.round(15*dpr)}px "Noto Sans JP",sans-serif`; const tw = g.measureText(pp.label).width + 16*dpr;
     g.fillStyle = pp.col; g.fillRect(x - tw/2, y - 20*dpr, tw, 26*dpr); g.fillStyle = '#111'; g.textAlign = 'center'; g.fillText(pp.label, x, y - 1*dpr);
+    if (hasSc) {   // クライアントの頭上に点数を常に表示
+      const txt = pp.score == null ? '--%' : `${pp.score}%`;
+      g.font = `900 ${Math.round(26*dpr)}px "Noto Sans JP",sans-serif`; const sw = Math.max(g.measureText(txt).width + 20*dpr, tw);
+      const by = y - 24*dpr - 36*dpr, r = 8*dpr;
+      g.fillStyle = 'rgba(10,12,30,.82)'; g.beginPath(); g.roundRect ? g.roundRect(x - sw/2, by, sw, 34*dpr, r) : g.rect(x - sw/2, by, sw, 34*dpr); g.fill();
+      g.lineWidth = 3*dpr; g.strokeStyle = pp.col; g.stroke();
+      g.fillStyle = pp.score == null ? '#bbb' : pp.score >= 80 ? '#7CFC6B' : pp.score >= 60 ? '#ffe14d' : '#ff6a6a';
+      g.fillText(txt, x, by + 27*dpr);
+    }
   }
 }
 
@@ -900,7 +912,10 @@ function liveFrame() {
   const people = [];
   const mark = r => phase !== 'live' && r.pinned ? ' ✓' : '';
   if (tlm) people.push({ lm: tlm, col: T.col, hi: T.tid === hiTid, label: (maxClients > 1 ? 'T' : T.label) + mark(T) });
-  for (const c of cls) if (c.lm) { const e = emaC[c.r.key]; people.push({ lm: c.lm, col: c.r.col, hi: c.r.tid === hiTid, label: phase === 'live' && e ? `${c.r.tag} ${Math.round(e*100)}%` : c.r.tag + mark(c.r) }); }
+  for (const c of cls) if (c.lm) { const e = emaC[c.r.key], sc = e ? Math.round(e*100) : null;
+    people.push({ lm: c.lm, col: c.r.col, hi: c.r.tid === hiTid,
+      label: showScores ? c.r.tag + mark(c.r) : (phase === 'live' && e ? `${c.r.tag} ${sc}%` : c.r.tag + mark(c.r)),
+      ...(showScores ? { score: phase === 'live' ? sc : null } : {}) }); }
   const roleT = new Set(roles.map(r => r.tid));
   for (const t of tracks) if (t.lm && !roleT.has(t.id)) people.push({ lm: t.lm, col:'#cccccc', hi: t.id === hiTid, label:'対象外' });
   drawCam($('cvLive'), null, true, people);
@@ -1114,6 +1129,12 @@ function openRoleMenu(t, e) {
   m.style.left = Math.max(8, Math.min(sr.width - w - 8, side)) + 'px';
   m.style.top = Math.max(8, Math.min(sr.height - h - 8, e.clientY - sr.top - h / 2)) + 'px';
 }
+/* ---------- クライアントの頭上に点数を常に表示（ON/OFF） ---------- */
+let showScores = true; try { showScores = localStorage.getItem('mrstc-excheck-scores') !== 'off'; } catch {}
+function paintScoresBtn() { const b = $('btnScores'); b.setAttribute('aria-pressed', showScores); b.textContent = `頭上の点数：${showScores ? 'ON' : 'OFF'}`; }
+paintScoresBtn();
+$('btnScores').addEventListener('click', () => { showScores = !showScores; try { localStorage.setItem('mrstc-excheck-scores', showScores ? 'on' : 'off'); } catch {} paintScoresBtn(); toast(showScores ? 'クライアントの頭上に点数を表示します' : '頭上の点数を非表示にしました'); });
+
 /* ---------- 静止して指定：画面を止めて、落ち着いて人を選ぶ ---------- */
 let frozen = false, frzWasPlaying = false;
 const frameCv = document.createElement('canvas');
