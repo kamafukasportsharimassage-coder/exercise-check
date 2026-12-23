@@ -184,6 +184,12 @@ h2{font-size:18px;margin:8px 0 10px}
 .lbar .row3{display:grid;grid-template-columns:1fr auto 1fr;gap:12px;align-items:center;margin-top:10px}
 .lbar .sm{background:rgba(255,255,255,.18);color:#fff;font-size:13px;padding:0 10px}
 .lbar .cap{color:#fff;font-size:12px;text-align:center;margin-bottom:6px;opacity:.85}
+#roleMenu[hidden],#frzBanner[hidden]{display:none!important}
+.side button.frz{background:#fff;color:var(--ai);font-weight:900}
+.side button.frz.on{background:var(--ok);color:#fff}
+#frzBanner{position:absolute;left:50%;top:calc(env(safe-area-inset-top) + 100px);transform:translateX(-50%);z-index:6;background:rgba(25,196,90,.95);color:#fff;font-size:14px;padding:8px 14px;border-radius:999px;white-space:nowrap;max-width:94vw;overflow:hidden;text-overflow:ellipsis;box-shadow:0 4px 16px rgba(0,0,0,.35)}
+#cvLive.frozen{outline:6px solid var(--ok);outline-offset:-6px}
+#roleMenu .done{margin-top:4px;background:var(--ok);justify-content:center;color:#fff;font-weight:900}
 #roleMenu{position:absolute;z-index:8;background:rgba(20,23,46,.96);border-radius:14px;padding:8px;width:220px;box-shadow:0 10px 30px rgba(0,0,0,.5);max-height:80%;overflow:auto}
 #roleMenu .rmh{color:#fff;font-size:12px;opacity:.75;padding:4px 6px 6px}
 #roleMenu button{display:flex;align-items:center;gap:10px;width:100%;background:none;color:#fff;font-size:15px;font-weight:700;text-align:left;padding:0 8px;min-height:42px;border-radius:8px}
@@ -191,7 +197,7 @@ h2{font-size:18px;margin:8px 0 10px}
 #roleMenu button.on{background:rgba(255,255,255,.14)}
 #roleMenu button.sub{color:#9fb2ff;font-weight:400;font-size:13px;min-height:36px}
 #roleMenu button.sub i{display:none}
-@media (max-height:520px){#roleMenu{width:min(380px,90vw);display:grid;grid-template-columns:1fr 1fr;gap:2px;max-height:94%}#roleMenu .rmh{grid-column:1/-1}#roleMenu button{min-height:38px;font-size:14px}}
+@media (max-height:520px){#roleMenu{width:min(380px,90vw);display:grid;grid-template-columns:1fr 1fr;gap:2px;max-height:94%}#roleMenu .rmh,#roleMenu .done{grid-column:1/-1}#frzBanner{top:calc(env(safe-area-inset-top) + 84px);font-size:13px}#roleMenu button{min-height:38px;font-size:14px}}
 @media (orientation:landscape) and (max-height:520px){.lbar{display:flex;gap:10px;align-items:center;padding:8px 16px calc(env(safe-area-inset-bottom) + 10px)}.lbar .cap{display:none}.side{flex:1}.side button{min-height:38px}.lbar .row3{margin-top:0;flex:1.3}.recbtn{width:58px;height:58px}.recbtn i{width:44px;height:44px}.recbtn.on i{width:24px;height:24px}.lguide{top:22%}.lmeter{top:calc(env(safe-area-inset-top) + 78px)}}
 </style>
 <section id="liveScr" class="scr full">
@@ -205,9 +211,10 @@ h2{font-size:18px;margin:8px 0 10px}
   </div>
   <div class="count" id="count3" style="z-index:6"></div>
   <div id="roleMenu" hidden></div>
+  <div id="frzBanner" hidden><b>静止中</b>　人をタップして役割を指定 → 終わったら「▶ 指定完了」</div>
   <div class="lbar">
     <div class="cap">トレーナーの位置（画面で見て）・人をタップすると役割を指定できます</div>
-    <div class="side"><button id="sideL" class="on">◀ 左端がトレーナー</button><button id="sideR">右端がトレーナー ▶</button></div>
+    <div class="side"><button id="sideL" class="on">◀ 左端がトレーナー</button><button id="btnFreeze" class="frz">⏸ 静止して指定</button><button id="sideR">右端がトレーナー ▶</button></div>
     <div class="row3">
       <button class="sm" id="btnFlip2">カメラ切替</button>
       <button class="recbtn" id="btnLiveGo" aria-label="開始"><i></i></button>
@@ -701,6 +708,7 @@ mv.addEventListener('ended', () => {
 
 function finish() {
   const wasLive = phase.startsWith('live');
+  if (wasLive) unfreeze();
   phase = 'idle'; mv.pause();
   const ids = Object.keys(rec).filter(k => rec[k].n > 10);
   if (!wasLive) $('rLive').hidden = true;
@@ -728,6 +736,7 @@ function finish() {
 }
 
 function cancel() {
+  if (typeof unfreeze === 'function') unfreeze();
   if (phase.startsWith('live')) { if (phase === 'live' && liveHas()) { finish(); return; } if (liveRec) { try { liveRec.stop(); } catch {} liveRec = null; } phase = 'idle'; exitLiveFile(); stopCam(); show('home'); return; }
   if (phase.startsWith('rec')) { discardRec = true; try { recorder?.state !== 'inactive' && recorder?.stop(); } catch {} phase = 'idle'; stopCam(); show('home'); return; }
   const had = Object.values(rec).some(r => r.n > 10);
@@ -749,7 +758,7 @@ let liveFile = null, liveFileUrl = '', fileAudio = null;
 const fv = $('liveFileVid');
 function resetLive() {
   rec = {}; filters = {}; queue = [LIVE]; qi = 0; mode = 'one'; ema = 0; emaC = {}; trainerBuf = [];
-  tracks = []; roles = []; pins = []; hiTid = null; closeRoleMenu();
+  tracks = []; roles = []; pins = []; hiTid = null; unfreeze(); closeRoleMenu();
   $('lGuide').style.display = ''; $('btnLiveGo').classList.remove('on'); $('liveTime').textContent = '00:00'; $('liveScore').textContent = '--'; $('liveMeter').style.width = '0';
   $('liveLb').textContent = maxClients > 1 ? 'クライアント平均のシンクロ率' : 'クライアントのシンクロ率';
 }
@@ -759,7 +768,7 @@ async function openLive(n = 1) {
   show('liveScr'); phase = 'live-ready'; resetLive();
   $('lGuide').querySelector('.big').innerHTML = n > 1 ? 'トレーナーとクライアント（最大5人）が<br>横一列に並んで全身を映す' : 'トレーナーとクライアントが<br>並んで全身を映す';
   $('lGuide').querySelector('ul').innerHTML = (n > 1 ? '<li>全員の頭から足先まで入るよう、スマホを横向きにして離れて置いてください</li><li>人が重ならないよう、少しずつ間をあけて並びます</li>' : '<li>スマホは横向きにすると2人が入りやすくなります</li>')
-    + '<li>画面の人をタップすると「トレーナー」「クライアントA・B…」「対象外」を指定できます（左端／右端の選択も可）</li><li>●で開始（録画も同時にスタート）、■で終了すると結果と録画が出ます</li>';
+    + '<li>「⏸ 静止して指定」（または人をタップ）で画面を止め、人を選んで「トレーナー」「クライアントA・B…」「対象外」を指定 →「▶ 指定完了」で再開</li><li>●で開始（録画も同時にスタート）、■で終了すると結果と録画が出ます</li>';
   $('liveMsg').textContent = 'カメラを準備しています…';
   try { await startCam(liveFacing, true, true); } catch { $('liveMsg').textContent = 'カメラを使えません。ブラウザのカメラ・マイク許可を確認してください。'; return; }
   kick(); initPose().catch(() => { $('liveMsg').textContent = '姿勢推定の読み込みに失敗しました'; });
@@ -873,9 +882,12 @@ function keepRoles() {     // 開始後：見失った人は「服の色＋位�
 function liveFrame() {
   let dets = [];
   const S = liveFile ? fv : cam;
-  if (vidLm && S.readyState >= 2) { try { dets = detect(vidLm, S); } catch {} }
-  trackPeople(dets, S);
-  if (phase === 'live') keepRoles(); else assignRoles();
+  if (!frozen) {
+    if (vidLm && S.readyState >= 2) { try { dets = detect(vidLm, S); } catch {} }
+    trackPeople(dets, S);
+    if (phase === 'live') keepRoles();
+  }
+  if (phase !== 'live') assignRoles();
   const lmOf = r => { const t = tracks.find(x => x.id === r.tid && x.lm); return t ? smooth(r.key, t.lm) : null; };
   const T = roles.find(r => r.key === 'T'), tlm = T ? lmOf(T) : null;
   const cls = roles.filter(r => r.key !== 'T').map(r => ({ r, lm: lmOf(r) }));
@@ -886,6 +898,7 @@ function liveFrame() {
   const roleT = new Set(roles.map(r => r.tid));
   for (const t of tracks) if (t.lm && !roleT.has(t.id)) people.push({ lm: t.lm, col:'#cccccc', hi: t.id === hiTid, label:'対象外' });
   drawCam($('cvLive'), null, true, people);
+  if (frozen) { $('liveMsg').textContent = phase === 'live' ? '静止中（採点は一時停止）' : '静止中：役割を指定してください'; return; }
   const nC = cls.filter(c => c.lm).length, ok = !!(tlm && nC);
   if (phase === 'live' && liveRec) composeRec(ok);
   if (phase !== 'live') {
@@ -927,7 +940,7 @@ async function openLiveFile(file, n = 1) {
   show('liveScr'); phase = 'live-ready'; resetLive();
   $('btnFlip2').style.visibility = 'hidden';
   $('lGuide').querySelector('.big').innerHTML = n > 1 ? '動画の中のトレーナーと<br>クライアント（最大5人）を確認' : '動画の中のトレーナーと<br>クライアントを確認';
-  $('lGuide').querySelector('ul').innerHTML = `<li>画面の人をタップすると「トレーナー」「クライアントA・B…」「対象外」を指定できます（左端／右端の選択も可）${n > 1 ? '（クライアントは左から A〜E、最大5人まで自動で認識）' : ''}</li><li>●で動画を最初から再生して採点します（最後まで再生すると結果が出ます）</li><li>途中で■を押すと、そこまでで採点します</li>`;
+  $('lGuide').querySelector('ul').innerHTML = `<li>「⏸ 静止して指定」（または人をタップ）で画面を止め、人を選んで「トレーナー」「クライアントA・B…」「対象外」を指定 →「▶ 指定完了」で再開${n > 1 ? '（クライアントは左から A〜E、最大5人まで自動で認識）' : ''}</li><li>●で動画を最初から再生して採点します（最後まで再生すると結果が出ます）</li><li>途中で■を押すと、そこまでで採点します</li>`;
   $('liveMsg').textContent = '動画を読み込んでいます…';
   drawSrc = fv; camMirror = false; fv.muted = false; fv.src = liveFileUrl;
   try { await new Promise((ok, ng) => { fv.onloadeddata = ok; fv.onerror = ng; }); } catch { $('liveMsg').textContent = 'この動画は読み込めませんでした（MP4 形式がおすすめです）'; return; }
@@ -1059,6 +1072,7 @@ $('rLiveDel').addEventListener('click', async () => { if (!lastLiveId || !confir
 $('btnLive').addEventListener('click', () => openLive(1));
 $('btnGroup').addEventListener('click', () => openLive(5));
 $('btnLiveGo').addEventListener('click', () => {
+  unfreeze();
   if (phase === 'live') { if (liveHas()) finish(); else { $('liveMsg').textContent = 'まだ採点データが足りません'; } }
   else if (phase === 'live-ready') countdown($('count3'), startLive);
 });
@@ -1082,10 +1096,11 @@ function closeRoleMenu() { const m = $('roleMenu'); if (m) m.hidden = true; menu
 function openRoleMenu(t, e) {
   menuTid = t.id; hiTid = t.id;
   const cur = roles.find(r => r.tid === t.id)?.key, pinned = pins.find(p => p.tid === t.id);
-  const opts = roleKeys().map(k => ({ k, ...roleInfo(k) }));
   const live = phase === 'live';
+  const opts = roleKeys().filter(k => !live || roles.some(r => r.key === k)).map(k => ({ k, ...roleInfo(k) }));
   $('roleMenu').innerHTML = `<div class="rmh">光っている人を指定（現在：${cur ? esc(roleInfo(cur).label) + (pinned ? '・指定済み' : '・自動') : pinned?.key === 'x' ? '対象外' : '未割り当て'}）</div>` + opts.map(o => `<button data-role="${o.k}" style="--c:${o.col}" class="${o.k === cur ? 'on' : ''}"><i></i>${esc(o.label)}</button>`).join('')
-    + (live ? '' : '<button data-role="x" style="--c:#cccccc"><i></i>対象外（採点しない）</button><button data-role="auto" class="sub">自動に戻す</button>');
+    + (live ? '' : '<button data-role="x" style="--c:#cccccc"><i></i>対象外（採点しない）</button><button data-role="auto" class="sub">自動に戻す</button>')
+    + '<button data-role="done" class="done">▶ 指定完了（再開）</button>';
   const m = $('roleMenu'), sr = $('liveScr').getBoundingClientRect();
   m.hidden = false;
   const w = m.offsetWidth, h = m.offsetHeight;
@@ -1093,6 +1108,25 @@ function openRoleMenu(t, e) {
   m.style.left = Math.max(8, Math.min(sr.width - w - 8, side)) + 'px';
   m.style.top = Math.max(8, Math.min(sr.height - h - 8, e.clientY - sr.top - h / 2)) + 'px';
 }
+/* ---------- 静止して指定：画面を止めて、落ち着いて人を選ぶ ---------- */
+let frozen = false, frzWasPlaying = false;
+const frameCv = document.createElement('canvas');
+function freeze() {
+  if (frozen || !(phase === 'live-ready' || phase === 'live')) return;
+  const S = liveFile ? fv : cam; if (!S.videoWidth) return;
+  frameCv.width = S.videoWidth; frameCv.height = S.videoHeight; frameCv.getContext('2d').drawImage(S, 0, 0);
+  frameCv.videoWidth = S.videoWidth; frameCv.videoHeight = S.videoHeight;
+  frzWasPlaying = !!(liveFile && phase === 'live' && !fv.paused); if (frzWasPlaying) fv.pause();
+  frozen = true; drawSrc = frameCv;
+  $('cvLive').classList.add('frozen'); $('frzBanner').hidden = false; $('btnFreeze').classList.add('on'); $('btnFreeze').textContent = '▶ 指定完了';
+}
+function unfreeze() {
+  if (!frozen) return;
+  frozen = false; drawSrc = liveFile ? fv : null; closeRoleMenu(); hiTid = null;
+  $('cvLive').classList.remove('frozen'); $('frzBanner').hidden = true; $('btnFreeze').classList.remove('on'); $('btnFreeze').textContent = '⏸ 静止して指定';
+  if (frzWasPlaying) fv.play().catch(() => {}); frzWasPlaying = false;
+}
+$('btnFreeze').addEventListener('click', () => frozen ? unfreeze() : freeze());
 function setRole(tid, key) {
   if (phase === 'live') {   // 採点中：取り違えの修正（役割を入れ替え）
     const r = roles.find(x => x.key === key); if (!r) return;
@@ -1113,10 +1147,11 @@ function setRole(tid, key) {
 }
 $('cvLive').addEventListener('pointerdown', e => {
   if (!(phase === 'live-ready' || phase === 'live') || !drawMap) return;
-  const t = personAt(e);
+  const t = personAt(e);   // タップした瞬間の人を選んでから、画面を止める
+  if (!frozen) freeze();
   if (t) openRoleMenu(t, e); else closeRoleMenu();
 });
-$('roleMenu').addEventListener('click', e => { const b = e.target.closest('[data-role]'); if (!b || menuTid == null) return; setRole(menuTid, b.dataset.role); closeRoleMenu(); });
+$('roleMenu').addEventListener('click', e => { const b = e.target.closest('[data-role]'); if (!b || menuTid == null) return; if (b.dataset.role === 'done') { unfreeze(); return; } setRole(menuTid, b.dataset.role); closeRoleMenu(); hiTid = null; });
 $('sideL').addEventListener('click', () => setSide('L'));
 $('sideR').addEventListener('click', () => setSide('R'));
 $('btnFlip2').addEventListener('click', async () => { if (phase !== 'live-ready') return; liveFacing = liveFacing === 'user' ? 'environment' : 'user'; try { await startCam(liveFacing, true, true); } catch { $('liveMsg').textContent = 'カメラを切り替えられませんでした'; } });
