@@ -210,10 +210,15 @@ h2{font-size:18px;margin:8px 0 10px}
 <!-- ================= VIEW (live recording) ================= -->
 <section id="viewScr" class="scr">
   <div class="wrap" style="padding-top:calc(env(safe-area-inset-top) + 18px)">
-    <h2 id="vTitle">ライブ録画</h2>
+    <h2 id="vTitle">採点記録</h2>
     <video id="vVid" playsinline controls style="width:100%;max-height:60vh;background:#000;border-radius:12px;display:block"></video>
     <div class="info" id="vInfo"></div>
-    <div class="btns" style="margin-top:14px"><button class="b1" id="vDl">書き出し（端末に保存）</button><button class="b2" id="vBack">戻る</button></div>
+    <div class="fm"><label for="vMemo">記録名・メモ</label><input id="vMemo" maxlength="80" placeholder="例：火曜朝クラス／A=田中さん"></div>
+    <div class="card" style="margin-top:14px"><div style="display:flex;justify-content:space-between;align-items:baseline"><h2 style="margin:0">全体シンクロ率</h2><b id="vTotal" style="font-size:36px;font-weight:900"></b></div></div>
+    <div class="card" id="vCliCard"><h2>クライアントごとのスコア</h2><div id="vClients"></div></div>
+    <div class="card" id="vJCard"><h2>部位ごとのシンクロ率</h2><div id="vJoints"></div></div>
+    <div class="btns" style="margin-top:14px"><button class="b1" id="vDl">動画を書き出し</button><button class="b2" id="vCopy">結果をコピー</button></div>
+    <div class="btns" style="margin-top:10px"><button class="b2" id="vDel" style="background:none;color:var(--ng)">この記録を削除</button><button class="b2" id="vBack">戻る</button></div>
   </div>
 </section>
 
@@ -305,9 +310,11 @@ h2{font-size:18px;margin:8px 0 10px}
     <div class="msg" id="rMsg"></div>
   </div>
   <div class="wrap">
-    <div class="card" id="rLive" hidden><h2>ライブ録画</h2><video id="rLiveVid" playsinline controls style="width:100%;max-height:50vh;background:#000;border-radius:10px"></video>
-      <div class="info" id="rLiveInfo">録画を保存しています…</div>
-      <div class="btns" style="margin-top:10px"><button class="b1" id="rLiveDl" type="button">書き出し（端末に保存）</button><button class="b2" id="rLiveDel" type="button">録画を削除</button></div></div>
+    <div class="card" id="rLive" hidden><h2>採点記録</h2><video id="rLiveVid" playsinline controls style="width:100%;max-height:50vh;background:#000;border-radius:10px"></video>
+      <div class="info" id="rLiveInfo">記録を保存しています…</div>
+      <div class="fm"><label for="rMemo">記録名・メモ（任意）</label><input id="rMemo" maxlength="80" placeholder="例：火曜朝クラス／A=田中さん B=佐藤さん"></div>
+      <div class="btns" style="margin-top:10px"><button class="b1" id="rLiveDl" type="button">動画を書き出し</button><button class="b2" id="rCopy" type="button">結果をコピー</button></div>
+      <button class="b2" id="rLiveDel" type="button" style="width:100%;margin-top:10px;background:none;color:var(--ng)">この記録を削除</button></div>
     <div class="card"><h2>部位ごとのシンクロ率</h2><div id="rJoints"></div></div>
     <div class="card"><h2>次に意識するポイント</h2><ul class="adv" id="rAdv"></ul></div>
     <div class="card"><h2 id="rSegsHead">種目ごとのスコア</h2><div id="rSegs"></div></div>
@@ -692,9 +699,6 @@ function finish() {
     for (const [g,[a,b]] of Object.entries(r.g)) { const x = G[g] ||= [0,0]; x[0]+=a; x[1]+=b; } }
   if (!wasLive) saveBest(segScore);
   const total = Math.round(ts2/tn*100);
-  if (wasLive) stopLiveRec(total);
-  if (liveFile) fv.pause();
-  stopCam();
   $('rTitle').textContent = wasLive ? liveTitle : mode === 'all' ? `通しチェック 結果｜${PROGRAMS[queue[0].prog]?.name || ''}` : lab(queue[0]);
   $('rTotal').textContent = total;
   $('rMsg').textContent = total >= 85 ? '見本とほぼ同じ動きです！' : total >= 70 ? 'よく合っています。あと一歩！' : total >= 55 ? '動きの形をもう少し見本に寄せましょう' : '見本をよく見て、大きく動いてみましょう';
@@ -705,6 +709,10 @@ function finish() {
   const weak = k => { const e = Object.entries(rec[k]?.g || {}).map(([g,[a,b]]) => [g, a/b]).sort((x,y) => x[1]-y[1])[0]; return e ? `（苦手：${e[0]} ${Math.round(e[1]*100)}%）` : ''; };
   $('rSegsHead').textContent = wasLive ? 'クライアントごとのスコア' : '種目ごとのスコア';
   $('rSegs').innerHTML = queue.filter(s => segScore[s.id] != null).map(s => bar(wasLive ? `${lab(s)}${weak(s.id)}` : lab(s), segScore[s.id])).join('');
+  if (wasLive) stopLiveRec({ total, title: liveTitle, kind: liveFile ? 'file' : 'camera', fileName: liveFile?.name || '',
+    joints: gs, clients: queue.filter(s => segScore[s.id] != null).map(s => ({ label: lab(s), score: segScore[s.id], weak: weak(s.id).replace(/[（）]/g, '') })) });
+  if (liveFile) fv.pause();
+  stopCam();
   renderHome(); renderMy(); show('result'); scrollTo(0,0);
 }
 
@@ -882,42 +890,81 @@ function composeRec(both) {
   g.fillStyle = 'rgba(255,255,255,.25)'; g.fillRect(24, 108, W - 48, 8); g.fillStyle = '#ff6a2b'; g.fillRect(24, 108, (W - 48) * (v || 0) / 100, 8);
   if (!both) { g.textAlign = 'center'; g.font = '700 22px "Noto Sans JP",sans-serif'; g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(W/2 - 220, H - 70, 440, 40); g.fillStyle = '#fff'; g.fillText('2人とも映っていません（採点停止中）', W/2, H - 42); }
 }
-function stopLiveRec(total) {
+function stopLiveRec(sum) {
   const r = liveRec; liveRec = null; liveRecDur = liveFile ? fv.currentTime : (performance.now() - liveStart) / 1000;
-  $('rLive').hidden = !r; lastLiveId = null;
-  if (!r) return;
-  $('rLiveInfo').textContent = '録画を保存しています…';
-  r.onstop = async () => {
-    const type = r.mimeType || 'video/webm', blob = new Blob(liveChunks, { type });
-    const item = { id: 'L' + Date.now(), date: Date.now(), dur: liveRecDur, total, blob, mime: type };
-    $('rLiveVid').src = URL.createObjectURL(blob);
-    try { await tx('readwrite', st => st.put(item), 'lives'); lastLiveId = item.id; $('rLiveInfo').textContent = `保存しました（${fmtT(liveRecDur)}）。ホームの「ライブチェック」欄からいつでも見られます。`; }
-    catch { $('rLiveInfo').textContent = '端末に保存できませんでした。「書き出し」で動画を保存してください。'; }
-    $('rLiveDl').onclick = () => download(blob, `ライブチェック_${stamp(item.date).replace(/[\/: ]/g, '-')}.${extOf(type)}`);
+  const item = { id: 'L' + Date.now(), date: Date.now(), dur: liveRecDur, memo: '', ...sum, total: sum.total };
+  lastLive = item; lastLiveId = null;
+  $('rLive').hidden = false; $('rMemo').value = '';
+  $('rLiveVid').hidden = !r; $('rLiveDl').hidden = !r; $('rLiveVid').removeAttribute('src');
+  $('rLiveInfo').textContent = '記録を保存しています…';
+  const save = async () => {
+    try { await tx('readwrite', st => st.put(item), 'lives'); lastLiveId = item.id;
+      $('rLiveInfo').textContent = `採点結果${item.blob ? 'と動画' : ''}を保存しました。ホームの「採点記録」からいつでも見られます。`; }
+    catch { $('rLiveInfo').textContent = '端末に保存できませんでした。' + (item.blob ? '「動画を書き出し」で動画を保存してください。' : ''); }
     renderLives();
   };
-  try { r.stop(); } catch {}
+  if (!r) { save(); return; }
+  r.onstop = () => {
+    const type = r.mimeType || 'video/webm'; item.blob = new Blob(liveChunks, { type }); item.mime = type;
+    $('rLiveVid').src = URL.createObjectURL(item.blob);
+    $('rLiveDl').onclick = () => download(item.blob, `${fileBase(item)}.${extOf(type)}`);
+    save();
+  };
+  try { r.stop(); } catch { save(); }
 }
+let lastLive = null;
+const fileBase = l => `採点記録_${stamp(l.date).replace(/[\/: ]/g, '-')}`;
+const kindName = l => l.kind === 'file' ? '動画採点' : l.kind === 'camera' ? 'ライブ' : 'ライブ';
+function summaryText(l) {
+  const lines = [`【MRSTC エクササイズチェック】${stamp(l.date)}`, l.title || 'ライブチェック'];
+  if (l.memo) lines.push(`メモ：${l.memo}`);
+  if (l.fileName) lines.push(`動画：${l.fileName}`);
+  lines.push(`全体シンクロ率：${l.total ?? '--'}%`);
+  for (const c of l.clients || []) lines.push(`・${c.label} ${c.score}%${c.weak ? `（${c.weak}）` : ''}`);
+  if (l.joints?.length) lines.push('部位別：' + l.joints.map(([g, v]) => `${g} ${v}%`).join(' / '));
+  return lines.join('\n');
+}
+async function copyText(t) { try { await navigator.clipboard.writeText(t); toast('結果をコピーしました'); } catch { toast('コピーできませんでした'); } }
+async function updateLive(l) { try { await tx('readwrite', st => st.put(l), 'lives'); } catch {} renderLives(); }
 let lives = [];
 async function renderLives() {
   try { lives = (await tx('readonly', st => st.getAll(), 'lives')) || []; } catch { lives = []; }
   lives.sort((a,b) => b.date - a.date);
-  $('liveList').innerHTML = lives.length ? '<p class="lead" style="margin:10px 0 8px">ライブ録画</p>' + lives.map(l => `<div class="my"><button class="seg" data-lv="${esc(l.id)}">
-      <span class="n">▶</span><span><span class="t">${esc(stamp(l.date))} のライブチェック</span><br><span class="tm">録画 ${fmtT(l.dur)}</span></span>
-      <span class="best">シンクロ率<b>${l.total ?? '--'}%</b></span></button>
-      <div class="myact"><button data-lvdl="${esc(l.id)}">書き出し</button><button class="del" data-lvdel="${esc(l.id)}">削除</button></div></div>`).join('') : '';
+  $('liveList').innerHTML = lives.length ? '<p class="lead" style="margin:10px 0 8px">採点記録（ライブ・動画）</p>' + lives.map(l => `<div class="my"><button class="seg" data-lv="${esc(l.id)}">
+      <span class="n">${l.blob ? '▶' : '記録'}</span><span><span class="t">${esc(l.memo || l.title || 'ライブチェック')}</span><br><span class="tm">${esc(stamp(l.date))}・${kindName(l)}${l.clients?.length ? `・${l.clients.length}人` : ''}・${fmtT(l.dur)}</span></span>
+      <span class="best">全体<b>${l.total ?? '--'}%</b></span></button>
+      <div class="myact"><button data-lvcp="${esc(l.id)}">結果をコピー</button>${l.blob ? `<button data-lvdl="${esc(l.id)}">動画を書き出し</button>` : ''}<button class="del" data-lvdel="${esc(l.id)}">削除</button></div></div>`).join('') : '';
 }
 renderLives();
+let viewing = null;
+const barH = (name, v) => `<div class="row"><span>${esc(name)}</span><span class="v">${v}%</span><span class="bar"><i style="width:${v}%"></i></span></div>`;
+function openView(l) {
+  viewing = l;
+  $('vTitle').textContent = l.title || 'ライブチェック';
+  $('vInfo').textContent = `${stamp(l.date)}・${kindName(l)}${l.fileName ? `（${l.fileName}）` : ''}・${fmtT(l.dur)}`;
+  $('vMemo').value = l.memo || '';
+  $('vTotal').textContent = `${l.total ?? '--'}%`;
+  const v = $('vVid'); v.hidden = !l.blob; if (l.blob) v.src = URL.createObjectURL(l.blob); else v.removeAttribute('src');
+  $('vDl').hidden = !l.blob; $('vDl').onclick = () => download(l.blob, `${fileBase(l)}.${extOf(l.mime)}`);
+  $('vCliCard').hidden = !l.clients?.length; $('vClients').innerHTML = (l.clients || []).map(c => barH(`${c.label}${c.weak ? `（${c.weak}）` : ''}`, c.score)).join('');
+  $('vJCard').hidden = !l.joints?.length; $('vJoints').innerHTML = (l.joints || []).map(([g, x]) => barH(g, x)).join('');
+  show('viewScr'); scrollTo(0,0);
+}
 $('liveList').addEventListener('click', async e => {
-  const b = e.target.closest('[data-lv],[data-lvdl],[data-lvdel]'); if (!b) return;
-  const id = b.dataset.lv || b.dataset.lvdl || b.dataset.lvdel, l = lives.find(x => x.id === id); if (!l) return;
-  const name = `ライブチェック_${stamp(l.date).replace(/[\/: ]/g, '-')}.${extOf(l.mime)}`;
-  if (b.dataset.lv) { $('vTitle').textContent = `${stamp(l.date)} のライブチェック`; $('vInfo').textContent = `録画 ${fmtT(l.dur)}・クライアントのシンクロ率 ${l.total ?? '--'}%`; $('vVid').src = URL.createObjectURL(l.blob); $('vDl').onclick = () => download(l.blob, name); show('viewScr'); scrollTo(0,0); }
-  if (b.dataset.lvdl) download(l.blob, name);
-  if (b.dataset.lvdel && confirm('このライブ録画を削除しますか？')) { await tx('readwrite', st => st.delete(id), 'lives'); renderLives(); }
+  const b = e.target.closest('[data-lv],[data-lvdl],[data-lvdel],[data-lvcp]'); if (!b) return;
+  const id = b.dataset.lv || b.dataset.lvdl || b.dataset.lvdel || b.dataset.lvcp, l = lives.find(x => x.id === id); if (!l) return;
+  if (b.dataset.lv) openView(l);
+  if (b.dataset.lvcp) copyText(summaryText(l));
+  if (b.dataset.lvdl && l.blob) download(l.blob, `${fileBase(l)}.${extOf(l.mime)}`);
+  if (b.dataset.lvdel && confirm('この採点記録を削除しますか？（動画も削除されます）')) { await tx('readwrite', st => st.delete(id), 'lives'); renderLives(); }
 });
+$('vMemo').addEventListener('change', () => { if (viewing) { viewing.memo = $('vMemo').value.trim(); updateLive(viewing); } });
+$('vCopy').addEventListener('click', () => viewing && copyText(summaryText(viewing)));
+$('vDel').addEventListener('click', async () => { if (!viewing || !confirm('この採点記録を削除しますか？（動画も削除されます）')) return; await tx('readwrite', st => st.delete(viewing.id), 'lives'); viewing = null; renderLives(); $('vBack').click(); });
+$('rMemo').addEventListener('change', () => { if (lastLive) { lastLive.memo = $('rMemo').value.trim(); if (lastLiveId) updateLive(lastLive); } });
+$('rCopy').addEventListener('click', () => lastLive && copyText(summaryText({ ...lastLive, memo: $('rMemo').value.trim() })));
 $('vBack').addEventListener('click', () => { const v = $('vVid'); v.pause(); try { URL.revokeObjectURL(v.src); } catch {} v.removeAttribute('src'); show('home'); $('liveHead').scrollIntoView(); });
-$('rLiveDel').addEventListener('click', async () => { if (!lastLiveId || !confirm('この録画を削除しますか？')) return; await tx('readwrite', st => st.delete(lastLiveId), 'lives'); lastLiveId = null; $('rLive').hidden = true; renderLives(); });
+$('rLiveDel').addEventListener('click', async () => { if (!lastLiveId || !confirm('この採点記録を削除しますか？（動画も削除されます）')) return; await tx('readwrite', st => st.delete(lastLiveId), 'lives'); lastLiveId = null; $('rLive').hidden = true; renderLives(); });
 $('btnLive').addEventListener('click', () => openLive(1));
 $('btnGroup').addEventListener('click', () => openLive(5));
 $('btnLiveGo').addEventListener('click', () => {
