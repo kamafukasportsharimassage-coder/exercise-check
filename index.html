@@ -193,7 +193,24 @@ h2{font-size:18px;margin:8px 0 10px}
 .lbar .row3{display:grid;grid-template-columns:1fr auto 1fr;gap:12px;align-items:center;margin-top:10px}
 .lbar .sm{background:rgba(255,255,255,.18);color:#fff;font-size:13px;padding:0 10px}
 .lbar .cap{color:#fff;font-size:12px;text-align:center;margin-bottom:6px;opacity:.85}
-#roleMenu[hidden],#frzBanner[hidden],#lpRing[hidden]{display:none!important}
+#roleMenu[hidden],#frzBanner[hidden],#lpRing[hidden],#pickSheet[hidden]{display:none!important}
+#pickSheet{position:absolute;left:0;right:0;bottom:0;z-index:9;background:rgba(14,17,40,.96);padding:8px 10px calc(env(safe-area-inset-bottom) + 10px);border-top:3px solid var(--ok)}
+#liveScr.picking .lbar,#liveScr.picking .scbtn,#liveScr.picking .lmeter{display:none}
+.psh{display:flex;justify-content:space-between;align-items:center;gap:8px;color:#fff;font-size:13px;margin-bottom:6px}
+.psh button{background:var(--ok);color:#fff;font-weight:900;padding:0 14px;min-height:38px;flex:none}
+.pcards{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:2px}
+.pc{flex:none;scroll-snap-align:start;width:196px;background:#20244a;border-radius:12px;padding:8px;display:grid;grid-template-columns:62px minmax(0,1fr);gap:8px;border:3px solid transparent}
+.pc.hi{border-color:#fff;box-shadow:0 0 0 3px rgba(255,255,255,.35)}
+.pc canvas{width:62px;height:96px;border-radius:8px;background:#000;display:block}
+.pc .no{position:relative}
+.pc .no b{position:absolute;left:-4px;top:-4px;width:26px;height:26px;border-radius:50%;background:#fff;color:#111;font-weight:900;display:grid;place-items:center;font-size:15px}
+.pc .cur{color:#fff;font-size:12px;margin-bottom:4px;line-height:1.3}
+.pc .cur i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px;background:var(--c)}
+.pc .rb{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+.pc .rb button{min-height:30px;border-radius:6px;padding:0;font-size:13px;font-weight:900;background:rgba(255,255,255,.12);color:#fff;border:2px solid var(--c)}
+.pc .rb button.on{background:var(--c);color:#111}
+.pc .rb button.wide{grid-column:span 2;font-size:11px}
+@media (max-height:520px){.pc{width:186px}.pc canvas{height:78px}.pc .rb button{min-height:26px}}
 .scbtn{display:inline-block;vertical-align:middle;margin-left:8px;min-height:30px;padding:0 10px;border-radius:999px;font-size:13px;font-weight:900;background:var(--ok);color:#fff}
 .scbtn[aria-pressed=false]{background:rgba(255,255,255,.2);color:#fff;font-weight:700}
 #cvLive{touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
@@ -229,6 +246,10 @@ h2{font-size:18px;margin:8px 0 10px}
   <div id="roleMenu" hidden></div>
   <div id="frzBanner" hidden><b>静止中</b>　人をタップして役割を指定 → 終わったら「▶ 指定完了」</div>
   <div id="lpRing" hidden></div>
+  <div id="pickSheet" hidden>
+    <div class="psh"><span>写真と番号で人を確かめて、役割をタップ</span><button id="btnPickDone" type="button">▶ 指定完了</button></div>
+    <div class="pcards" id="pCards"></div>
+  </div>
   <div class="lbar">
     <div class="cap">トレーナーの位置（画面で見て）・人を長押しすると画面が止まり、役割を指定できます</div>
     <div class="side"><button id="sideL" class="on">◀ 左端がトレーナー</button><button id="btnFreeze" class="frz">⏸ 静止して指定</button><button id="sideR">右端がトレーナー ▶</button></div>
@@ -363,7 +384,7 @@ h2{font-size:18px;margin:8px 0 10px}
 
 <script type="module">
 /* ---------- バージョンと自動更新（古い版が残らないように） ---------- */
-const APP_VER = '2026.12.23-17';
+const APP_VER = '2026.12.23-18';
 {
   const reload = () => { location.replace(location.pathname + '?v=' + Date.now()); };
   addEventListener('DOMContentLoaded', () => {});
@@ -637,6 +658,11 @@ function drawCam(cv, lm, cover, people) {
     let x = ox + (cx/n)*dw; if (camMirror) x = W - x; const y = Math.max((hasSc ? 66 : 28)*dpr, oy + top*dh - 30*dpr);
     g.font = `900 ${Math.round(15*dpr)}px "Noto Sans JP",sans-serif`; const tw = g.measureText(pp.label).width + 16*dpr;
     g.fillStyle = pp.col; g.fillRect(x - tw/2, y - 20*dpr, tw, 26*dpr); g.fillStyle = '#111'; g.textAlign = 'center'; g.fillText(pp.label, x, y - 1*dpr);
+    if (pp.num != null) {   // 静止中：人の一覧と同じ番号
+      const nx = x - tw/2 - 18*dpr, ny = y - 7*dpr;
+      g.beginPath(); g.arc(nx, ny, 15*dpr, 0, 7); g.fillStyle = '#fff'; g.fill(); g.lineWidth = 3*dpr; g.strokeStyle = '#111'; g.stroke();
+      g.fillStyle = '#111'; g.font = `900 ${Math.round(17*dpr)}px "Noto Sans JP",sans-serif`; g.fillText(String(pp.num), nx, ny + 6*dpr);
+    }
     if (hasSc) {   // クライアントの頭上に点数を常に表示
       const txt = pp.score == null ? '--%' : `${pp.score}%`;
       g.font = `900 ${Math.round(26*dpr)}px "Noto Sans JP",sans-serif`; const sw = Math.max(g.measureText(txt).width + 20*dpr, tw);
@@ -827,7 +853,7 @@ async function openLive(n = 1) {
   show('liveScr'); phase = 'live-ready'; resetLive();
   $('lGuide').querySelector('.big').innerHTML = n > 1 ? 'トレーナーとクライアント（最大5人）が<br>横一列に並んで全身を映す' : 'トレーナーとクライアントが<br>並んで全身を映す';
   $('lGuide').querySelector('ul').innerHTML = (n > 1 ? '<li>全員の頭から足先まで入るよう、スマホを横向きにして離れて置いてください</li><li>人が重ならないよう、少しずつ間をあけて並びます</li>' : '<li>スマホは横向きにすると2人が入りやすくなります</li>')
-    + '<li>人を長押し（または「⏸ 静止して指定」）で画面を止め、人を選んで「トレーナー」「クライアントA・B…」「対象外」を指定 →「▶ 指定完了」で再開</li><li>●で開始（録画も同時にスタート）、■で終了すると結果と録画が出ます</li>';
+    + '<li>人を長押し（または「⏸ 静止して指定」）で画面が止まり、下に全員の写真と番号が並びます。写真で確かめて「T（トレーナー）」「A・B…（クライアント）」「対象外」をタップ →「▶ 指定完了」で再開</li><li>●で開始（録画も同時にスタート）、■で終了すると結果と録画が出ます</li>';
   $('liveMsg').textContent = 'カメラを準備しています…';
   try { await startCam(liveFacing, true, true); } catch { $('liveMsg').textContent = 'カメラを使えません。ブラウザのカメラ・マイク許可を確認してください。'; return; }
   kick(); initPose().catch(() => { $('liveMsg').textContent = '姿勢推定の読み込みに失敗しました'; });
@@ -952,13 +978,14 @@ function liveFrame() {
   const cls = roles.filter(r => r.key !== 'T').map(r => ({ r, lm: lmOf(r) }));
   const people = [];
   const mark = r => phase !== 'live' && r.pinned ? ' ✓' : '';
-  if (tlm) people.push({ lm: tlm, col: T.col, hi: T.tid === hiTid, label: (maxClients > 1 ? 'T' : T.label) + mark(T) });
+  const numOf = tid => frozen ? pickNums.get(tid) : undefined;
+  if (tlm) people.push({ lm: tlm, col: T.col, hi: T.tid === hiTid, num: numOf(T.tid), label: (maxClients > 1 ? 'T' : T.label) + mark(T) });
   for (const c of cls) if (c.lm) { const e = emaC[c.r.key], sc = e ? Math.round(e*100) : null;
-    people.push({ lm: c.lm, col: c.r.col, hi: c.r.tid === hiTid, marks: showMarks && phase === 'live' ? worstMarks(c.r.key) : null,
+    people.push({ lm: c.lm, col: c.r.col, hi: c.r.tid === hiTid, num: numOf(c.r.tid), marks: showMarks && phase === 'live' ? worstMarks(c.r.key) : null,
       label: showScores ? c.r.tag + mark(c.r) : (phase === 'live' && e ? `${c.r.tag} ${sc}%` : c.r.tag + mark(c.r)),
       ...(showScores ? { score: phase === 'live' ? sc : null } : {}) }); }
   const roleT = new Set(roles.map(r => r.tid));
-  for (const t of tracks) if (t.lm && !roleT.has(t.id)) people.push({ lm: t.lm, col:'#cccccc', hi: t.id === hiTid, label:'対象外' });
+  for (const t of tracks) if (t.lm && !roleT.has(t.id)) people.push({ lm: t.lm, col:'#cccccc', hi: t.id === hiTid, num: numOf(t.id), label:'対象外' });
   drawCam($('cvLive'), null, true, people);
   if (frozen) { $('liveMsg').textContent = phase === 'live' ? '静止中（採点は一時停止）' : '静止中：役割を指定してください'; return; }
   const nC = cls.filter(c => c.lm).length, ok = !!(tlm && nC);
@@ -1004,7 +1031,7 @@ async function openLiveFile(file, n = 1) {
   show('liveScr'); phase = 'live-ready'; resetLive();
   $('btnFlip2').style.visibility = 'hidden';
   $('lGuide').querySelector('.big').innerHTML = n > 1 ? '動画の中のトレーナーと<br>クライアント（最大5人）を確認' : '動画の中のトレーナーと<br>クライアントを確認';
-  $('lGuide').querySelector('ul').innerHTML = `<li>人を長押し（または「⏸ 静止して指定」）で画面を止め、人を選んで「トレーナー」「クライアントA・B…」「対象外」を指定 →「▶ 指定完了」で再開${n > 1 ? '（クライアントは左から A〜E、最大5人まで自動で認識）' : ''}</li><li>●で動画を最初から再生して採点します（最後まで再生すると結果が出ます）</li><li>途中で■を押すと、そこまでで採点します</li>`;
+  $('lGuide').querySelector('ul').innerHTML = `<li>人を長押し（または「⏸ 静止して指定」）で画面が止まり、下に全員の写真と番号が並びます。写真で確かめて「T（トレーナー）」「A・B…（クライアント）」「対象外」をタップ →「▶ 指定完了」で再開${n > 1 ? '（クライアントは左から A〜E、最大5人まで自動で認識）' : ''}</li><li>●で動画を最初から再生して採点します（最後まで再生すると結果が出ます）</li><li>途中で■を押すと、そこまでで採点します</li>`;
   $('liveMsg').textContent = '動画を読み込んでいます…';
   drawSrc = fv; camMirror = false; fv.muted = false; fv.src = liveFileUrl;
   try { await new Promise((ok, ng) => { fv.onloadeddata = ok; fv.onerror = ng; }); } catch { $('liveMsg').textContent = 'この動画は読み込めませんでした（MP4 形式がおすすめです）'; return; }
@@ -1146,14 +1173,17 @@ function personAt(e) {   // タップ位置から一番近い「骨格の線」�
   const tx = (e.clientX - r.left) * m.dpr, ty = (e.clientY - r.top) * m.dpr;
   const P = p => { let x = m.ox + p.x * m.dw; if (camMirror) x = m.W - x; return [x, m.oy + p.y * m.dh]; };
   const segD = (a, b) => { const dx = b[0]-a[0], dy = b[1]-a[1], L2 = dx*dx + dy*dy || 1; const k = Math.max(0, Math.min(1, ((tx-a[0])*dx + (ty-a[1])*dy) / L2)); return Math.hypot(tx - a[0] - k*dx, ty - a[1] - k*dy); };
-  let best = null, bd = 70 * m.dpr;
+  let best = null, bd = Infinity;
   for (const t of tracks) {
     if (!t.lm) continue; const L = t.lm; let d = Infinity;
     for (const [a, b] of BONES) if (vis(L[a]) && vis(L[b])) d = Math.min(d, segD(P(L[a]), P(L[b])));
     const hd = P(L[0]); d = Math.min(d, Math.hypot(tx - hd[0], ty - hd[1]) - 25 * m.dpr);   // 頭のまわりも当たりに
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;   // 体の範囲（少し広め）の中なら優先
+    for (const p of L) if (vis(p)) { const q = P(p); x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]); }
+    const pad = (x1 - x0) * 0.25; if (tx >= x0 - pad && tx <= x1 + pad && ty >= y0 - pad && ty <= y1 + pad) d -= 40 * m.dpr;
     if (d < bd) { bd = d; best = t; }
   }
-  return best;
+  return best;   // 誰かが映っていれば、必ず一番近い人を返す
 }
 let menuTid = null;
 function closeRoleMenu() { const m = $('roleMenu'); if (m) m.hidden = true; menuTid = null; clearTimeout(closeRoleMenu.t); closeRoleMenu.t = setTimeout(() => { if (menuTid == null) hiTid = null; }, 900); }
@@ -1206,15 +1236,58 @@ function freeze() {
   frameCv.videoWidth = S.videoWidth; frameCv.videoHeight = S.videoHeight;
   frzWasPlaying = !!(liveFile && phase === 'live' && !fv.paused); if (frzWasPlaying) fv.pause();
   frozen = true; drawSrc = frameCv;
-  $('cvLive').classList.add('frozen'); $('frzBanner').hidden = false; $('btnFreeze').classList.add('on'); $('btnFreeze').textContent = '▶ 指定完了';
+  $('cvLive').classList.add('frozen'); $('frzBanner').hidden = true; $('btnFreeze').classList.add('on'); $('btnFreeze').textContent = '▶ 指定完了';
+  closeRoleMenu(); $('liveScr').classList.add('picking'); $('pickSheet').hidden = false; renderPick();
 }
 function unfreeze() {
   if (!frozen) return;
   frozen = false; drawSrc = liveFile ? fv : null; closeRoleMenu(); hiTid = null;
   $('cvLive').classList.remove('frozen'); $('frzBanner').hidden = true; $('btnFreeze').classList.remove('on'); $('btnFreeze').textContent = '⏸ 静止して指定';
+  $('liveScr').classList.remove('picking'); $('pickSheet').hidden = true; pickNums = new Map();
   if (frzWasPlaying) fv.play().catch(() => {}); frzWasPlaying = false;
 }
 $('btnFreeze').addEventListener('click', () => frozen ? unfreeze() : freeze());
+/* ---------- 人の一覧（写真＋番号）から役割を選ぶ ---------- */
+let pickNums = new Map();
+function bboxOf(L) { let x0 = 1, x1 = 0, y0 = 1, y1 = 0; for (const p of L) if (vis(p)) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); } return { x0, x1, y0, y1 }; }
+function renderPick() {
+  if (!frozen) return;
+  if (phase !== 'live') assignRoles();
+  const vis_ = tracks.filter(t => t.lm).sort((a, b) => dispX(a) - dispX(b));
+  pickNums = new Map(vis_.map((t, i) => [t.id, i + 1]));
+  const live = phase === 'live';
+  const keys = roleKeys().filter(k => !live || roles.some(r => r.key === k));
+  $('pCards').innerHTML = vis_.length ? vis_.map((t, i) => {
+    const cur = roles.find(r => r.tid === t.id), pin = pins.find(p => p.tid === t.id && p.seen);
+    const ci = cur ? roleInfo(cur.key) : null;
+    const curTxt = cur ? `${ci.label}${pin ? '（指定済み）' : '（自動）'}` : pin?.key === 'x' ? '対象外' : '未割り当て';
+    return `<div class="pc${t.id === hiTid ? ' hi' : ''}" data-tid="${t.id}"><div class="no"><canvas width="124" height="192"></canvas><b>${i + 1}</b></div>
+      <div><div class="cur" style="--c:${ci ? ci.col : '#ccc'}"><i></i>${esc(curTxt)}</div><div class="rb">
+      ${keys.map(k => { const r = roleInfo(k); return `<button data-pk="${k}" style="--c:${r.col}" class="${cur?.key === k ? 'on' : ''}">${k === 'T' ? 'T' : maxClients > 1 ? k[1] : 'C'}</button>`; }).join('')}
+      ${live ? '' : `<button data-pk="x" class="wide${pin?.key === 'x' ? ' on' : ''}" style="--c:#cccccc">対象外</button><button data-pk="auto" class="wide" style="--c:#7f8cff">自動</button>`}
+      </div></div></div>`; }).join('') : '<div style="color:#fff;font-size:14px;padding:10px">人が見つかりません。「指定完了」で再開し、全身が映るようにしてください。</div>';
+  // 写真（静止画から切り抜き）
+  [...$('pCards').querySelectorAll('.pc')].forEach(el => {
+    const t = vis_.find(x => x.id === +el.dataset.tid); if (!t) return;
+    const c = el.querySelector('canvas'), g = c.getContext('2d'), b = bboxOf(t.lm);
+    const vw = frameCv.width, vh = frameCv.height, pw = (b.x1 - b.x0) * 0.35, ph = (b.y1 - b.y0) * 0.12;
+    let sx = (b.x0 - pw) * vw, sy = (b.y0 - ph) * vh, sw = (b.x1 - b.x0 + 2*pw) * vw, sh = (b.y1 - b.y0 + 2*ph) * vh;
+    const ar = c.width / c.height; if (sw / sh > ar) { const nh = sw / ar; sy -= (nh - sh) / 2; sh = nh; } else { const nw = sh * ar; sx -= (nw - sw) / 2; sw = nw; }
+    g.fillStyle = '#000'; g.fillRect(0, 0, c.width, c.height);
+    g.save(); if (camMirror) { g.translate(c.width, 0); g.scale(-1, 1); } g.drawImage(frameCv, sx, sy, sw, sh, 0, 0, c.width, c.height); g.restore();
+  });
+}
+function focusCard(tid) {
+  hiTid = tid; renderPick();
+  const el = $('pCards').querySelector(`[data-tid="${tid}"]`); el?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+}
+$('pCards').addEventListener('click', e => {
+  const card = e.target.closest('.pc'); if (!card) return;
+  const tid = +card.dataset.tid, b = e.target.closest('[data-pk]');
+  if (!b) { focusCard(tid); return; }
+  setRole(tid, b.dataset.pk); hiTid = tid; renderPick();
+});
+$('btnPickDone').addEventListener('click', () => unfreeze());
 function setRole(tid, key) {
   if (phase === 'live') {   // 採点中：取り違えの修正（役割を入れ替え）
     const r = roles.find(x => x.key === key); if (!r) return;
@@ -1238,15 +1311,15 @@ const LP_MS = 500;
 let lp = null;
 function lpCancel() { if (lp) { clearTimeout(lp.timer); lp = null; } $('lpRing').hidden = true; }
 function selectAt(pt) {
+  const t = personAt(pt);   // 長押しした瞬間の人
   if (!frozen) freeze();
-  const t = personAt(pt);
-  if (t) openRoleMenu(t, pt); else { closeRoleMenu(); toast('人の上を長押ししてください'); }
+  if (t) focusCard(t.id); else toast('人が見つかりません。全身が映るようにしてください');
 }
 $('cvLive').addEventListener('pointerdown', e => {
   if (!(phase === 'live-ready' || phase === 'live') || !drawMap) return;
   lpCancel();
   const pt = { clientX: e.clientX, clientY: e.clientY };
-  if (frozen) { const t = personAt(pt); if (t) openRoleMenu(t, pt); else closeRoleMenu(); return; }
+  if (frozen) { const t = personAt(pt); if (t) focusCard(t.id); return; }
   const ring = $('lpRing'), sr = $('liveScr').getBoundingClientRect();
   ring.style.left = (e.clientX - sr.left) + 'px'; ring.style.top = (e.clientY - sr.top) + 'px';
   ring.hidden = false; ring.classList.remove('go'); void ring.offsetWidth; ring.classList.add('go');
