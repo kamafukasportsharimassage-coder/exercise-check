@@ -176,7 +176,7 @@ h2{font-size:18px;margin:8px 0 10px}
 
 <!-- ================= LIVE (trainer + client together) ================= -->
 <style>
-#liveScr canvas{position:absolute;inset:0;width:100%;height:100%}
+#cvLive{position:absolute;inset:0;width:100%;height:100%}
 .lhud{text-align:right;color:#fff}
 .lhud .sc{font-size:clamp(34px,10vw,56px);font-weight:900;line-height:1;font-variant-numeric:tabular-nums}
 .lhud .sc small{font-size:15px}
@@ -196,6 +196,25 @@ h2{font-size:18px;margin:8px 0 10px}
 #roleMenu[hidden],#frzBanner[hidden],#lpRing[hidden],#pickSheet[hidden]{display:none!important}
 #pickSheet{position:absolute;left:0;right:0;bottom:0;z-index:9;background:rgba(14,17,40,.96);padding:8px 10px calc(env(safe-area-inset-bottom) + 10px);border-top:3px solid var(--ok)}
 #liveScr.picking .lbar,#liveScr.picking .scbtn,#liveScr.picking .lmeter{display:none}
+#liveScr{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#roleBar{display:grid;grid-template-columns:58px minmax(0,1fr);gap:10px;align-items:center;background:#2a2f63;border-radius:12px;padding:8px;margin-bottom:8px;border:2px solid #fff}
+#roleBar.empty{display:block;border:2px dashed rgba(255,255,255,.4);background:none;color:#fff;font-size:14px;text-align:center;padding:12px}
+#roleBar canvas{width:58px;height:84px;border-radius:8px;background:#000;display:block}
+#roleBar .who{color:#fff;font-size:13px;margin-bottom:6px;line-height:1.35}
+#roleBar .who b{font-size:16px}
+#roleBar .bb{display:flex;flex-wrap:wrap;gap:6px}
+#roleBar .bb button{min-height:46px;min-width:46px;padding:0 12px;border-radius:10px;font-size:16px;font-weight:900;background:rgba(255,255,255,.1);color:#fff;border:3px solid var(--c)}
+#roleBar .bb button.on{background:var(--c);color:#111}
+#roleBar .bb button.sm{font-size:13px;min-width:0}
+#pCards .pc{width:auto;min-width:0;display:flex;align-items:center;gap:8px;padding:6px 10px 6px 6px;background:#20244a;color:#fff;text-align:left;font:inherit;min-height:0;grid-template-columns:none}
+#pCards .pc canvas{width:44px;height:64px}
+#pCards .pc .cur{margin:0;font-size:12px;max-width:96px}
+#pCards .pc .no b{width:22px;height:22px;font-size:13px}
+@media (max-height:520px){#pCards .pc{padding:4px 8px 4px 4px}#pCards .pc canvas{width:30px;height:42px}#pCards .pc .cur{font-size:11px}}
+/* 上の文字や案内が、人の長押しを邪魔しないように */
+#liveScr .rtop,#liveScr .lmeter,#liveScr .lguide,#frzBanner,#liveScr .count{pointer-events:none}
+#liveScr .rtop button{pointer-events:auto}
+@media (max-height:520px){#pickSheet{padding-top:4px}.psh{margin-bottom:4px}.psh span{font-size:12px}.psh button{min-height:34px}#roleBar{grid-template-columns:40px minmax(0,1fr);padding:5px;margin-bottom:5px}#roleBar canvas{width:40px;height:58px}#roleBar .who{margin-bottom:3px;font-size:12px}#roleBar .who b{font-size:14px}#roleBar .bb{flex-wrap:nowrap;overflow-x:auto}#roleBar .bb button{min-height:40px;min-width:44px;padding:0 10px;font-size:15px;flex:none}}
 .psh{display:flex;justify-content:space-between;align-items:center;gap:8px;color:#fff;font-size:13px;margin-bottom:6px}
 .psh button{background:var(--ok);color:#fff;font-weight:900;padding:0 14px;min-height:38px;flex:none}
 .pcards{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:2px}
@@ -247,7 +266,8 @@ h2{font-size:18px;margin:8px 0 10px}
   <div id="frzBanner" hidden><b>静止中</b>　人をタップして役割を指定 → 終わったら「▶ 指定完了」</div>
   <div id="lpRing" hidden></div>
   <div id="pickSheet" hidden>
-    <div class="psh"><span>写真と番号で人を確かめて、役割をタップ</span><button id="btnPickDone" type="button">▶ 指定完了</button></div>
+    <div class="psh"><span>人を長押し（または下の写真をタップ）→ 役割のボタンを押す</span><button id="btnPickDone" type="button">▶ 指定完了</button></div>
+    <div id="roleBar"></div>
     <div class="pcards" id="pCards"></div>
   </div>
   <div class="lbar">
@@ -384,7 +404,7 @@ h2{font-size:18px;margin:8px 0 10px}
 
 <script type="module">
 /* ---------- バージョンと自動更新（古い版が残らないように） ---------- */
-const APP_VER = '2026.12.23-19';
+const APP_VER = '2026.12.24-20';
 {
   const reload = () => { location.replace(location.pathname + '?v=' + Date.now()); };
   addEventListener('DOMContentLoaded', () => {});
@@ -1295,11 +1315,8 @@ function renderPick() {
     const cur = roles.find(r => r.tid === t.id), pin = pins.find(p => p.tid === t.id && p.seen);
     const ci = cur ? roleInfo(cur.key) : null;
     const curTxt = cur ? `${ci.label}${pin ? '（指定済み）' : '（自動）'}` : pin?.key === 'x' ? '対象外' : '未割り当て';
-    return `<div class="pc${t.id === hiTid ? ' hi' : ''}" data-tid="${t.id}"><div class="no"><canvas width="124" height="192"></canvas><b>${i + 1}</b></div>
-      <div><div class="cur" style="--c:${ci ? ci.col : '#ccc'}"><i></i>${esc(curTxt)}</div><div class="rb">
-      ${keys.map(k => { const r = roleInfo(k); return `<button data-pk="${k}" style="--c:${r.col}" class="${cur?.key === k ? 'on' : ''}">${k === 'T' ? 'T' : maxClients > 1 ? k[1] : 'C'}</button>`; }).join('')}
-      ${live ? '' : `<button data-pk="x" class="wide${pin?.key === 'x' ? ' on' : ''}" style="--c:#cccccc">対象外</button><button data-pk="auto" class="wide" style="--c:#7f8cff">自動</button>`}
-      </div></div></div>`; }).join('') : '<div style="color:#fff;font-size:14px;padding:10px">人が見つかりません。「指定完了」で再開し、全身が映るようにしてください。</div>';
+    return `<button class="pc${t.id === hiTid ? ' hi' : ''}" data-tid="${t.id}" type="button"><span class="no"><canvas width="88" height="128"></canvas><b>${i + 1}</b></span>
+      <span class="cur" style="--c:${ci ? ci.col : '#ccc'}"><i></i>${esc(curTxt)}</span></button>`; }).join('') : '<div style="color:#fff;font-size:14px;padding:10px">人が見つかりません。「指定完了」で再開し、全身が映るようにしてください。</div>';
   // 写真（静止画から切り抜き）
   [...$('pCards').querySelectorAll('.pc')].forEach(el => {
     const t = vis_.find(x => x.id === +el.dataset.tid); if (!t) return;
@@ -1310,16 +1327,36 @@ function renderPick() {
     g.fillStyle = '#000'; g.fillRect(0, 0, c.width, c.height);
     g.save(); if (camMirror) { g.translate(c.width, 0); g.scale(-1, 1); } g.drawImage(frameCv, sx, sy, sw, sh, 0, 0, c.width, c.height); g.restore();
   });
+  renderRoleBar(vis_);
 }
+// 選んだ人の役割ボタン（大きく、画面下に常に表示）
+let pickGuardUntil = 0;
+function renderRoleBar(vis_) {
+  const bar = $('roleBar'), t = vis_.find(x => x.id === hiTid);
+  if (!t) { bar.className = 'empty'; bar.innerHTML = '指定したい人を<b>長押し</b>するか、下の写真をタップしてください'; return; }
+  const live = phase === 'live', n = pickNums.get(t.id);
+  const cur = roles.find(r => r.tid === t.id), pin = pins.find(p => p.tid === t.id && p.seen);
+  const curTxt = cur ? `${roleInfo(cur.key).label}${pin ? '（指定済み）' : '（自動）'}` : pin?.key === 'x' ? '対象外' : '未割り当て';
+  const keys = roleKeys().filter(k => !live || roles.some(r => r.key === k));
+  bar.className = '';
+  bar.innerHTML = `<canvas width="116" height="168"></canvas><div><div class="who"><b>${n}番の人</b>　いま：${esc(curTxt)}</div><div class="bb">`
+    + keys.map(k => { const r = roleInfo(k); return `<button data-rk="${k}" style="--c:${r.col}" class="${cur?.key === k ? 'on' : ''}">${k === 'T' ? 'トレーナー' : maxClients > 1 ? k[1] : 'クライアント'}</button>`; }).join('')
+    + (live ? '' : `<button data-rk="x" class="sm${pin?.key === 'x' ? ' on' : ''}" style="--c:#cccccc">対象外</button><button data-rk="auto" class="sm" style="--c:#7f8cff">自動</button>`) + '</div></div>';
+  const card = $('pCards').querySelector(`[data-tid="${t.id}"] canvas`);
+  if (card) bar.querySelector('canvas').getContext('2d').drawImage(card, 0, 0, 116, 168);
+}
+$('roleBar').addEventListener('click', e => {
+  const b = e.target.closest('[data-rk]'); if (!b || hiTid == null || performance.now() < pickGuardUntil) return;
+  const tid = hiTid; setRole(tid, b.dataset.rk); hiTid = tid; renderPick();
+});
 function focusCard(tid) {
   hiTid = tid; renderPick();
   const el = $('pCards').querySelector(`[data-tid="${tid}"]`); el?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
 }
 $('pCards').addEventListener('click', e => {
   const card = e.target.closest('.pc'); if (!card) return;
-  const tid = +card.dataset.tid, b = e.target.closest('[data-pk]');
-  if (!b) { focusCard(tid); return; }
-  setRole(tid, b.dataset.pk); hiTid = tid; renderPick();
+  if (performance.now() < pickGuardUntil) return;
+  focusCard(+card.dataset.tid);   // 写真をタップ → その人を選ぶ（役割は上の大きなボタンで）
 });
 $('btnPickDone').addEventListener('click', () => unfreeze());
 function setRole(tid, key) {
@@ -1341,7 +1378,7 @@ function setRole(tid, key) {
   toast(`${roleInfo(key).label}に指定しました`);
 }
 // 長押し（0.5秒）で画面を止めて、その人を指定する。静止中は軽いタップでも選べる
-const LP_MS = 500;
+const LP_MS = 400;
 let lp = null;
 function lpCancel() { if (lp) { clearTimeout(lp.timer); lp = null; } $('lpRing').hidden = true; }
 function lpStart(pt) {
@@ -1350,31 +1387,37 @@ function lpStart(pt) {
   ring.hidden = false; ring.classList.remove('go'); void ring.offsetWidth; ring.classList.add('go');
   const cand = personAt(pt); hiTid = cand ? cand.id : null;   // 押している間、選ばれる人が白く光る
   if (lp) clearTimeout(lp.timer);
-  lp = { x: pt.clientX, y: pt.clientY, pt, timer: setTimeout(() => lpFire(), LP_MS) };
+  lp = { x: pt.clientX, y: pt.clientY, pt, at: performance.now(), timer: setTimeout(() => lpFire(), LP_MS) };
 }
 function lpFire() {
-  const pt = lp.pt; lp = null; $('lpRing').hidden = true;
+  if (!lp) return;
+  const pt = lp.pt; clearTimeout(lp.timer); lp = null; $('lpRing').hidden = true;
   try { navigator.vibrate?.(30); } catch {}
   if (!frozen) freeze();
   const t = pickPerson(pt);
-  if (!t) { hiTid = null; toast('人が見つかりません。体の上を長押ししてください'); return; }
-  hiTid = t.id; renderPick(); focusCard(t.id);
-  openRoleMenu(t, pt);   // 長押しした人をその場で指定
+  if (!t) { hiTid = null; renderPick(); toast('人が見つかりません。体の上を長押ししてください'); return; }
+  pickGuardUntil = performance.now() + 450;   // 指を離したときの誤タップを防ぐ
+  focusCard(t.id);                            // 画面下に、この人の役割ボタンをすぐ表示
 }
 function selectAt(pt) { lp = { pt }; lpFire(); }
-$('cvLive').addEventListener('pointerdown', e => {
+const cvL = $('cvLive');
+cvL.addEventListener('touchstart', e => { if (phase === 'live-ready' || phase === 'live') e.preventDefault(); }, { passive: false });   // iPhoneの長押しメニュー・拡大鏡を止める
+cvL.addEventListener('pointerdown', e => {
   if (!(phase === 'live-ready' || phase === 'live') || !drawMap) return;
+  $('lGuide').style.display = 'none';
+  try { cvL.setPointerCapture(e.pointerId); } catch {}
   closeRoleMenu(); lpCancel();
   lpStart({ clientX: e.clientX, clientY: e.clientY });
 });
-$('cvLive').addEventListener('pointermove', e => {   // 指をずらすと狙い直し（タイマーもやり直し）
+cvL.addEventListener('pointermove', e => {   // 指をずらすと狙い直し（タイマーもやり直し）
   if (!lp) return;
-  if (Math.hypot(e.clientX - lp.x, e.clientY - lp.y) > 18) lpStart({ clientX: e.clientX, clientY: e.clientY });
+  if (Math.hypot(e.clientX - lp.x, e.clientY - lp.y) > 22) lpStart({ clientX: e.clientX, clientY: e.clientY });
 });
-for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) $('cvLive').addEventListener(ev, () => {
+for (const ev of ['pointerup', 'pointercancel']) cvL.addEventListener(ev, () => {
   if (!lp) return;
+  if (performance.now() - lp.at >= 280) { lpFire(); return; }   // 少し長めに押していれば、離した時点で確定
   const pt = lp.pt; lpCancel();
-  if (frozen) { const t = personAt(pt); if (t) focusCard(t.id); }   // 静止中の軽いタップ：写真カードを表示
+  if (frozen) { const t = personAt(pt); if (t) focusCard(t.id); }   // 静止中の軽いタップ：その人を選ぶ
   else { hiTid = null; toast('指定するときは、人を長押ししてください'); }
 });
 $('cvLive').addEventListener('contextmenu', e => e.preventDefault());
