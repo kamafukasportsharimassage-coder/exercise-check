@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>3rd Place 講習会 分析サイト</title>
+<meta name="description" content="3rd Place オンライン講習会の1年間を、発言の割合、よく使う言葉、話の内容、5段階評価、100点満点の総合評価で分かりやすくまとめたページです。">
+<meta property="og:title" content="3rd Place 講習会 分析サイト">
+<meta property="og:description" content="1年間の講習会を12項目の5段階評価と100点満点でまとめました。">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#0f3d2e">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230f3d2e'/%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%23ffc928' stroke-width='5'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@500;700;900&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0c1f19);--ink:light-dark(#16261f,#eef4ea);--soft:light-dark(#47584f,#b5c6ba);--deep:light-dark(#0f3d2e,#0a2c21);--leaf:light-dark(#2c7a5b,#58b08a);--sun:#ffc928;--mist:light-dark(#eaf3ea,#14322a);--line:light-dark(#c9d8cc,#2d4d42)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:16px}
+body{margin:0;background:var(--bg);color:var(--ink);font:500 16px/1.75 'Zen Kaku Gothic New','Hiragino Sans','Noto Sans JP',sans-serif;overflow-x:clip}
+section,footer{padding:clamp(40px,6vw,76px) max(5vw,16px)}
+section>*,footer>*{max-width:1120px;margin-inline:auto}
+h2{font-size:clamp(26px,4.4vw,40px);line-height:1.3;font-weight:900;margin:0 auto 14px;word-break:auto-phrase}
+h3{font-size:20px;line-height:1.4;font-weight:900;margin:0 0 6px}
+p{margin:0 0 14px;max-width:44em}section>p{margin-inline:auto;max-width:1120px}
+.note{font-size:14px;line-height:1.7;color:var(--soft)}
+.mist{background:var(--mist)}
+a{color:inherit}:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:clamp(24px,4vw,56px)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.hero{background:var(--deep);color:#f4f8ef;padding-block:clamp(28px,5vw,64px)}
+.hero .two{align-items:center}
+.hero h1{font-size:clamp(32px,5.6vw,52px);line-height:1.25;font-weight:900;margin:0 0 16px;word-break:auto-phrase}
+.hero .name{font-weight:700;color:var(--sun);margin-bottom:10px}
+.ring{position:relative;width:min(100%,360px);margin:auto}
+.ring svg{display:block;width:100%}
+.ring div{position:absolute;inset:0;display:grid;place-content:center;text-align:center}
+.ring b{font-size:clamp(84px,17vw,128px);line-height:1;font-weight:900}
+.ring span{font-size:18px;font-weight:700}
+nav{background:var(--sun);color:#16261f;display:flex;overflow-x:auto;padding-inline:max(5vw - 12px,4px)}
+nav a{flex:none;padding:12px;font-weight:700;text-decoration:none;min-height:48px}
+</style>
+<section class="hero">
+<div class="two">
+<div>
+<p class="name">3rd Place オンライン講習会　2026年</p>
+<h1>考える力は育った。伸びしろは「話す量」と「やり切る力」</h1>
+<p>1年分の文字起こし261ページを分析し、12の評価項目を5段階で採点して、100点満点にまとめました。</p>
+</div>
+<div class="ring" role="img" aria-label="総合評価 100点満点中67点">
+<svg viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="86" fill="none" stroke="#2a5a49" stroke-width="20"/><circle cx="100" cy="100" r="86" fill="none" stroke="#ffc928" stroke-width="20" stroke-linecap="butt" pathLength="100" stroke-dasharray="67 100" transform="rotate(-90 100 100)"/></svg>
+<div><span>総合評価</span><b>67</b><span>100点満点</span></div>
+</div>
+</div>
+</section>
+<nav aria-label="目次"><a href="#talk">話す割合</a><a href="#words">言葉</a><a href="#topics">話の内容</a><a href="#levels">5段階評価</a><a href="#total">総合点</a><a href="#next">伸ばし方</a><a href="#method">調べ方</a></nav>
+
+<style>
+.split{display:flex;height:clamp(120px,20vw,190px);margin-block:22px 10px}
+.split div{padding:14px 16px;font-weight:700;line-height:1.35}
+.split b{display:block;font-size:clamp(34px,7vw,68px);line-height:1.05;font-weight:900}
+.split .s{width:24%;background:var(--sun);color:#16261f;padding-inline:10px}.split .t{width:76%;background:var(--deep);color:#f4f8ef}
+.rows{display:grid;gap:12px}
+.r{display:grid;grid-template-columns:9.4em 1fr 3.4em;gap:10px;align-items:center;font-weight:700;line-height:1.35}
+.r i{display:block;height:22px;background:var(--mist)}.mist .r i{background:var(--bg)}
+.r i u{display:block;height:100%;background:var(--leaf)}.r.hot u{background:var(--sun)}
+.r span:last-child{text-align:right;font-variant-numeric:tabular-nums}
+</style>
+<section id="talk">
+<h2>受講者が話しているのは、全体の約24%</h2>
+<p>年間を通した推定です。残りの約76%は、指導者とゲストの話です。</p>
+<div class="split" role="img" aria-label="受講者 約24%、指導者とゲスト 約76%"><div class="s"><b>24%</b>受講者</div><div class="t"><b>76%</b>指導者・ゲスト</div></div>
+<p class="note">推定の幅は17〜30%。10ページおきに選んだ23ページを、1文ずつ発言者に分けて計算しました。</p>
+<div class="two" style="margin-top:28px">
+<div><h3>時期で比べると</h3><div class="rows">
+<div class="r hot"><span>2〜6月</span><i><u style="width:28%"></u></i><span>28%</span></div>
+<div class="r hot"><span>7〜12月</span><i><u style="width:21%"></u></i><span>21%</span></div>
+<div class="r hot"><span>12月の最終回</span><i><u style="width:13%"></u></i><span>13%</span></div>
+</div><p class="note" style="margin-top:12px">後半は指導者の説明が増える傾向です。ただし調べたページ数が限られるため、差は目安として見てください。</p></div>
+<div><h3>場面の差が大きい</h3><p>発表の場面では受講者が4〜6割を話しています。一方、調べた23ページのうち5ページは、受講者の発言が5%未満でした。</p><p>発表の時間はよく機能しています。増やす余地があるのは、説明の途中で受講者が話す時間です。</p></div>
+</div>
+</section>
+
+<section id="words" class="mist">
+<h2>一番多い言葉は「自分」。自分ごとで考える会になっている</h2>
+<p>内容を表す言葉のうち上位12語について、12語の合計を100%とした割合です。</p>
+<div class="two" style="margin-top:22px">
+<div class="rows" id="wbars"></div>
+<div>
+<h3>言葉から分かる特徴</h3>
+<p><b>理由を問う会。</b>「なんで・なぜ」が322回。結果だけで終わらせていません。</p>
+<p><b>できたことを拾う会。</b>「できた」264回に対し、「できなかった」は102回です。</p>
+<p><b>勉強の話はサッカーの1.6倍。</b>「勉強」426回、「サッカー」266回でした。</p>
+<h3 style="margin-top:22px">話し方のくせ</h3>
+<p>「うん」2,252回、「はい」2,028回、「あの」1,981回、「えっと」1,097回。相づちが多く、受け止める姿勢が見えます。「あの・えっと」を減らすと、要点がさらに届きやすくなります。</p>
+</div></div>
+</section>
+
+<style>
+.per{display:grid;grid-template-columns:4.6em 1fr;gap:4px 12px;align-items:center;font-weight:700}
+.per .bar{display:flex;height:54px;font-size:13px;line-height:1.35;text-align:center}
+.per .bar i{font-style:normal;display:grid;place-content:center;overflow:hidden;white-space:nowrap;border-right:2px solid var(--bg)}
+</style>
+<section id="topics">
+<h2>話の中心は「振り返り」と「頭の使い方」</h2>
+<p>文字起こしを300字ごとに区切り、出てくる言葉から話題を分けました。</p>
+<div class="two" style="margin-top:22px">
+<div class="rows" id="tbars"></div>
+<div>
+<h3>どんな話をしているか</h3>
+<p><b>振り返り・点検：</b>1週間の結果、できた理由、直し方</p>
+<p><b>脳・意識・心：</b>集中、記憶、視野、内発と外発、意識レベル</p>
+<p><b>体調・睡眠・暑さ：</b>睡眠、水分、体重、けがの予防</p>
+<p><b>目標・計画：</b>9マス、達成確率、優先順位、段取り</p>
+<p><b>競技と勉強：</b>試合の課題、テスト、進路</p>
+<p><b>仕事・社会・人生：</b>自分の価値、お金、大人になってからの力</p>
+</div></div>
+<h3 style="margin-top:36px">時期ごとの上位3つの話題</h3>
+<p class="note">帯の長さはその時期に占める割合です。5〜6月は体調の話が最も多く、11〜12月は目標と段取りに戻っています。</p>
+<div class="per" id="per"></div>
+</section>
+
+<style>
+.key{display:flex;flex-wrap:wrap;gap:6px 22px;font-weight:700;font-size:15px;margin-bottom:26px}
+.grp{font-size:22px;font-weight:900;margin:34px auto 0;padding-top:14px;border-top:4px solid var(--deep)}
+.it{display:grid;grid-template-columns:minmax(0,15em) minmax(0,1fr);gap:8px 32px;padding-block:20px;border-bottom:1px solid var(--line)}
+.it p{margin:0 0 6px}
+.lv{display:flex;gap:4px}
+.lv button{width:44px;height:44px;border:0;border-radius:4px;background:var(--bg);color:var(--ink);font:700 16px/1 inherit;font-family:inherit;box-shadow:inset 0 0 0 1px var(--line);cursor:pointer}
+.lv button.on{background:var(--leaf);color:light-dark(#fff,#0c1f19);box-shadow:none}
+.lv button.now{background:var(--sun);color:#16261f;box-shadow:none;font-weight:900}
+@media(max-width:640px){.it{grid-template-columns:1fr}}
+.live{position:sticky;bottom:12px;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--deep);color:#f4f8ef;padding:8px 10px 8px 18px;margin-top:24px;border-radius:6px;font-weight:700}
+.live b{font-size:30px;line-height:1;color:var(--sun)}
+.live button{min-height:44px;border:0;border-radius:4px;background:#f4f8ef;color:#16261f;font:700 15px/1.2 inherit;font-family:inherit;padding:0 14px;cursor:pointer}
+</style>
+<section id="levels" class="mist">
+<h2>12項目の5段階評価</h2>
+<p>会全体への評価で、個人の成績ではありません。数字を押すと評価を変えられ、総合点も計算し直されます。</p>
+<div class="key"><span>5：安定してできる</span><span>4：おおむねできる</span><span>3：できる時とできない時がある</span><span>2：課題が大きい</span><span>1：ほとんどできていない</span></div>
+<div id="items"></div>
+<div class="live"><span>総合点 <b id="live">67</b> 点</span><button id="reset" type="button">元の評価に戻す</button></div>
+</section>
+
+<style>
+#calc{display:grid;gap:9px;margin-top:22px}
+.c{display:grid;grid-template-columns:11em 1fr 6.4em;gap:10px;align-items:center;font-weight:700;line-height:1.35}
+.c i{display:block;height:20px;background:var(--mist)}.c i u{display:block;height:100%;background:var(--leaf)}
+.c span:last-child{text-align:right;font-variant-numeric:tabular-nums}
+.sum{display:flex;align-items:baseline;gap:14px;border-top:4px solid var(--deep);margin-top:16px;padding-top:12px;font-weight:900;font-size:20px}
+.sum b{font-size:clamp(56px,10vw,88px);line-height:1}
+@media(max-width:560px){.c{grid-template-columns:8.4em 1fr 5.6em;font-size:14px;gap:8px}}
+</style>
+<section id="total">
+<h2>総合評価 <span class="tot">67</span>点の内訳</h2>
+<p>点数＝配点×（評価÷5）。会の中心である「まとめ」「振り返り」「目標設定」と、5つの力に重みを置きました。</p>
+<div id="calc"></div>
+<div class="sum"><b class="tot">67</b><span>点 / 100点</span></div>
+<p class="note" style="margin-top:14px">配点は今回の分析用に決めたものです。小数第1位まで計算し、合計を四捨五入しています。</p>
+</section>
+
+<style>
+.go{background:var(--deep);color:#f4f8ef}
+.step{display:grid;grid-template-columns:5.2em 1fr;gap:18px;padding-block:20px;border-top:1px solid #3a6a59}
+.step b.u{font-size:34px;line-height:1.1;font-weight:900;color:var(--sun)}.step p{margin:0}
+</style>
+<section id="next" class="go">
+<h2>次は75点へ。変えるのは4つ</h2>
+<p>それぞれ評価が1段階上がると、合計で7.4点増え、67.4点から74.8点になります。</p>
+<div style="margin-top:22px">
+<div class="step"><b class="u">+3.0</b><div><h3>目標設定を3から4へ</h3><p>年間目標を1枚に書き、毎回最初に声に出す。「今の位置・目標の数字・期限」の3つをそろえる。</p></div></div>
+<div class="step"><b class="u">+2.0</b><div><h3>受講者の発言量を2から3へ</h3><p>指導者の説明は5分で区切り、受講者が1分で言い直す。目安は発言割合30%以上。</p></div></div>
+<div class="step"><b class="u">+1.2</b><div><h3>「行う」を3から4へ</h3><p>発表の最後に「いつ・どこで・何回」を必ず言う。2週続けて未達なら、量か時間か場所を変える。</p></div></div>
+<div class="step"><b class="u">+1.2</b><div><h3>「伝える」を3から4へ</h3><p>「結果の数字・理由・次の行動」の順で話す型を、全員で使う。</p></div></div>
+</div>
+</section>
+
+<section id="method">
+<h2>調べ方と注意点</h2>
+<div class="two">
+<div><h3>対象</h3><p>2026年1月から12月の文字起こし261ページ。重複していた約2.8万字と、7〜24ページにある指導者同士の打ち合わせは、言葉と話題の集計から除きました。</p>
+<h3>発言の割合</h3><p>元の文字起こしには話者名がありません。内容と話の流れから発言者を判断したため、誤差があります。</p></div>
+<div><h3>5段階評価</h3><p>抽出した23ページと、各時期から選んだページを読んで採点しました。週の発表26件については、結果・数字・理由・次の行動が入っているかを数えています。全ページの精読ではなく、採点にはAIの判断が入ります。</p>
+<h3>個人情報</h3><p>受講者には未成年が含まれるため、名前は載せていません。</p></div>
+</div>
+</section>
+<footer class="hero" style="padding-block:28px"><p style="margin-bottom:0">3rd Place 講習会 分析サイト　｜　2026年12月25日作成</p></footer>
+
+<script>
+{
+const $=i=>document.getElementById(i);
+const words=[['自分',1511],['時間',829],['目標',655],['状態',431],['勉強',426],['頭',372],['振り返り',295],['大事',293],['サッカー',266],['意識',263],['チェック',259],['結果',227]];
+const ws=words.reduce((a,w)=>a+w[1],0);
+const row=(n,p,max,hot)=>`<div class="r${hot?' hot':''}"><span>${n}</span><i><u style="width:${p/max*100}%"></u></i><span>${p.toFixed(1)}%</span></div>`;
+$('wbars').innerHTML=words.map(([n,c])=>row(n,c/ws*100,26,n==='自分')).join('');
+const topics=[['振り返り・点検',19.1],['脳・意識・心',19.0],['体調・睡眠・暑さ',14.8],['目標・計画',13.1],['サッカー・試合',11.4],['勉強・学校・進路',9.5],['進行・雑談',8.0],['仕事・社会・人生',5.1]];
+$('tbars').innerHTML=topics.map(([n,p],i)=>row(n,p,20,i<2)).join('');
+const col={'脳':['#0f3d2e','#fff'],'目標':['#ffc928','#16261f'],'振り返り':['#2c7a5b','#fff'],'体調':['#ff8a5c','#16261f'],'競技':['#a9d6bf','#16261f']};
+const per=[['1〜2月',['脳',26],['目標',25],['振り返り',17]],['3〜4月',['振り返り',23],['脳',20],['体調',13]],['5〜6月',['体調',36],['振り返り',22],['脳',12]],['7〜8月',['脳',25],['体調',21],['振り返り',19]],['9〜10月',['脳',22],['振り返り',15],['競技',14]],['11〜12月',['目標',20],['振り返り',18],['競技',14]]];
+$('per').innerHTML=per.map(([m,...t])=>`<span>${m}</span><div class="bar">${t.map(([n,p])=>`<i style="width:${p/70*100}%;background:${col[n][0]};color:${col[n][1]}"><span>${n}</span><span>${p}%</span></i>`).join('')}</div>`).join('');
+
+const G=[
+['まとめ',[['summary','まとめ',15,4,'聞いた直後に、要点を自分の言葉で言い直せます。暑さ対策の回では、発表した3人全員が3つの要点を押さえていました。','前の週の内容は思い出しにくく、印象に残った話だけが残ることがあります。']]],
+['振り返り',[['reflect','振り返り',15,4,'調べた26件の発表では、全件に結果があり、22件に理由、18件に数字が入っていました。','次の行動まで言えたのは13件。残りの半分は、次に何をするかまで触れていませんでした。']]],
+['見る・聞く・考える・伝える・行う',[
+['see','みる',6,3,'体重や睡眠、頭の状態を自分で確かめる習慣があります。','周りの状況まで見えていない、という指摘や自己評価が出ています。'],
+['hear','きく',6,4,'指導者の話だけでなく、仲間の発表も聞いて言い直せます。','一度に情報が多いと、一部だけが残ります。'],
+['think','考える',6,4,'「なぜできたか」を自分で説明でき、ゲームをやめる、アラームを使うなどの工夫も生まれています。','すぐに答えが出ず、止まる場面もあります。'],
+['tell','伝える',6,3,'自分の考えを発表する経験は十分に積んでいます。12月は数字で伝える練習も進みました。','「結構できた」のような表現が残り、具体的に聞き返されることが多いです。'],
+['do','行う',6,3,'睡眠や水分補給で、続けて達成できた週があります。','「毎日振り返る」は未達が続きました。9月の自己採点でも「行う」が低めでした。']]],
+['目標設定',[['goal','目標設定',15,3,'「勉強2時間」「23時までに寝る」など、数字の入った週の目標が増えました。','年間目標が、年末まで十分に定着していませんでした。今の実力を測ることも課題です。']]],
+['その他に必要な評価',[
+['voice','受講者の発言量',10,2,'発表の場面では、受講者が4〜6割を話しています。','全体では約24%。説明が続くと、聞くだけの時間が長くなります。'],
+['cond','コンディション管理',5,3,'睡眠・水分・体重の知識はしっかり身についています。','テストや大会が重なると、睡眠が削られます。'],
+['keep','継続する力',5,4,'約30回分の記録があり、6年続けている人もいます。','参加人数や参加時刻には、回によってばらつきがあります。'],
+['peer','仲間への助言',5,3,'問題、解決策、結果の流れを整理して返せた例があります。','「共感した」「良かった」で終わることもあり、次の一手まで言えると伸びます。']]]
+];
+const all=G.flatMap(g=>g[1]),base=Object.fromEntries(all.map(a=>[a[0],a[3]]));
+let cur={...base};
+try{const s=JSON.parse(localStorage.getItem('tp-levels')||'{}');for(const k in base)if([1,2,3,4,5].includes(s[k]))cur[k]=s[k]}catch(e){}
+$('items').innerHTML=G.map(([t,a])=>(a.length>1?`<div class="grp">${t}</div>`:"")+a.map(([k,n,w,l,g,b])=>`<div class="it"><div><h3>${n}</h3><div class="lv" role="group" aria-label="${n}の評価">${[1,2,3,4,5].map(v=>`<button type="button" id="${k}-${v}" data-k="${k}" data-v="${v}">${v}</button>`).join('')}</div></div><div><p><b>良い点：</b>${g}</p><p><b>伸びしろ：</b>${b}</p></div></div>`).join('')).join('');
+function draw(){
+ let sum=0;
+ $('calc').innerHTML=all.map(([k,n,w])=>{const p=w*cur[k]/5;sum+=p;return `<div class="c"><span>${n}</span><i><u style="width:${cur[k]*20}%"></u></i><span>${p.toFixed(1)} / ${w}点</span></div>`}).join('');
+ document.querySelectorAll('.lv button').forEach(b=>{const v=+b.dataset.v,c=cur[b.dataset.k];b.className=v===c?'now':v<c?'on':'';b.setAttribute('aria-pressed',v===c)});
+ const r=Math.round(sum+1e-9);$('live').textContent=r;document.querySelectorAll('.tot').forEach(e=>e.textContent=r);
+ const same=all.every(a=>cur[a[0]]===base[a[0]]);$('reset').hidden=same;
+}
+const save=()=>{try{localStorage.setItem('tp-levels',JSON.stringify(cur))}catch(e){}};
+$('items').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;cur[b.dataset.k]=+b.dataset.v;save();draw()});
+$('reset').addEventListener('click',()=>{cur={...base};save();draw()});
+draw();
+}
+</script>
+</body>
+</html>
