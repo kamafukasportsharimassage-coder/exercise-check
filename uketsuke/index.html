@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<title>MRSTC受付ナビ</title>
+<meta name="claude:search" content="質問に順番に答えると、合うサービスか自分でできることを案内する受付ナビです。最後に、担当者へ引き継ぐ内容を簡単版と詳しい版で表示します。白と海の青の、スマホ向けチャート式の相談窓口です。">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light;--navy:#0b5fa5;--gold:#ffd24a;--paper:#fff;--ink:#10283f;--line:#a9cbe6}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.75 "Noto Sans JP","Hiragino Sans",sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Shippori Mincho","Hiragino Mincho ProN","Noto Serif CJK JP",serif;line-height:1.4;margin:0;text-wrap:balance;word-break:auto-phrase}
+p{margin:0}button,textarea{font:inherit;color:inherit}button{cursor:pointer}
+:focus-visible{outline:3px solid #083e6e;outline-offset:3px}
+.draft{background:#eaf5fd;color:#10283f;text-align:center;font-size:14px;padding:8px 16px}
+header{background:var(--navy);color:#fff;padding:24px max(5vw,16px)}header>*{max-width:720px;margin-inline:auto}header h1{font-size:27px}
+main{max-width:720px;margin:auto;padding:26px 16px 60px}
+.path{display:flex;gap:6px;margin-bottom:24px}.path i{flex:1;height:6px;border-radius:3px;background:#d5e6f3}.path i.on{background:#0b5fa5}
+h2{font-size:25px}.hint{margin-top:8px}.opts{display:grid;gap:10px;margin-top:20px}
+.opts button{min-height:58px;text-align:left;padding:12px 18px;border:1px solid var(--line);border-radius:6px;background:#fff;font-weight:500}.opts button:hover{border-color:var(--navy)}
+.row{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px}.row button{min-height:48px;padding:8px 20px;border:1px solid var(--navy);border-radius:6px;background:transparent}.row .go,.row [aria-pressed=true]{background:var(--navy);color:#fff}
+.line{display:inline-flex;align-items:center;min-height:50px;padding:8px 24px;border-radius:6px;background:#067a3c;color:#fff;font-weight:700;text-decoration:none}
+textarea{width:100%;min-height:110px;margin-top:16px;padding:12px;border:1px solid var(--line);border-radius:6px;background:#fff}
+.main{background:var(--navy);color:#fff;border-radius:8px;padding:24px;margin:18px 0}.main h3{font-size:27px;color:var(--gold)}.stop{background:#8f1f1f;color:#fff;border-radius:8px;padding:24px}.stop p{margin-top:12px}
+section{margin-top:32px}section h3{font-size:21px;margin-bottom:8px}ol,ul{margin:0;padding-left:1.4em}li{padding:4px 0}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f3f9fe;border:1px solid var(--line);border-radius:6px;padding:16px;font:inherit;margin:14px 0 0}
+</style></head><body>
+<div class="draft">選んだ答えは、LINEで送信するまで担当者に届きません。</div>
+<header><h1>MRSTC受付ナビ</h1><p>8つの質問で、合うサービスか、ご自分でできることをご案内します。</p></header>
+<main id="app" aria-live="polite"></main>
+<footer style="background:#083e6e;color:#fff;padding:24px max(5vw,16px);font-size:14px"><div style="max-width:720px;margin:auto"><b>MRSTC</b><p>松村竜次郎スポーツトレーニングケアマネジメント</p><p>この受付は、診断や治療を行うものではありません。答えはこのページに保存されません。</p></div></footer>
+<script>{
+const LINE_ID='@109tcmpx'; // LINE公式アカウントのID（例 @で始まるID）を入れると、送信ボタンが使える
+const NOTIFY_URL=''; // Google Apps ScriptのウェブアプリのURLを入れると、担当者への自動通知が動く
+const Q=[
+{k:'safe',l:'安全の確認',q:'今、次のような症状はありますか',h:'胸の痛みや息苦しさ、急な手足のしびれや力の入りにくさ、突然の強い頭痛、意識がもうろうとする、けがの直後で動かせない。',o:['ない','ある','分からない']},
+{k:'who',l:'利用する方',q:'どなたのご相談ですか',o:['自分','子ども','チーム','会社']},
+{k:'want',l:'希望',q:'一番したいことはどれですか',o:['痛みや疲れを相談したい','運動を習慣にしたい','競技の力を伸ばしたい','子どもの成長やサッカーについて相談したい','考え方や健康について学びたい','鎌倉で運動を体験したい','職場の健康づくりを進めたい']},
+{k:'more',l:'詳しい内容',get q(){return M[a.want][0]},get o(){return Object.keys(M[a.want][1])}},
+{k:'first',l:'利用経験',q:'MRSTCのサービスは初めてですか',o:['初めて','利用したことがある']},
+{k:'how',l:'受け方',q:'希望の受け方はありますか',o:['対面がよい','オンラインがよい','どちらでもよい']},
+{k:'style',l:'進め方',q:'どのように進めたいですか',o:['自分でできることから始めたい','専門家に直接みてもらいたい','教わりながら続けたい']},
+{k:'when',l:'時期',q:'いつごろ始めたいですか',o:['今週中','今月中','まず話を聞きたい']}];
+const M={"痛みや疲れを相談したい": ["気になることに近いのはどれですか", {"急に痛くなった、または痛みが強い": ["鎌倉深沢スポーツ鍼灸マッサージ院"], "2週間以上続いている": ["鎌倉深沢スポーツ鍼灸マッサージ院", "オンラインピラティス"], "運動や仕事の後に疲れが残る": ["鎌倉深沢スポーツ鍼灸マッサージ院", "オンラインピラティス"], "姿勢やからだの使い方が気になる": ["フィジテク", "鎌倉深沢スポーツ鍼灸マッサージ院"]}], "運動を習慣にしたい": ["運動の経験に近いのはどれですか", {"ほとんどない": ["オンラインピラティス", "フィジテク"], "少しある": ["オンラインピラティス", "フィジテク"], "今も続けている": ["フィジテク", "強化育成サポート"]}], "競技の力を伸ばしたい": ["特に伸ばしたいのはどれですか", {"姿勢や動き方": ["フィジテク", "強化育成サポート"], "体力や筋力": ["強化育成サポート", "フィジテク"], "考え方や判断": ["コラム＆ボイス", "強化育成サポート"], "試合や練習後のからだのケア": ["鎌倉深沢スポーツ鍼灸マッサージ院", "フィジテク"]}], "子どもの成長やサッカーについて相談したい": ["お子さんについて、近いのはどれですか", {"サッカーを始めたい、続けたい": ["東湘FC", "強化育成サポート"], "サッカー以外の競技を伸ばしたい": ["強化育成サポート", "フィジテク"], "姿勢やからだの使い方が気になる": ["フィジテク", "強化育成サポート"], "考える力や声のかけ方を知りたい": ["コラム＆ボイス", "東湘FC"]}], "考え方や健康について学びたい": ["知りたいことに近いのはどれですか", {"健康や生活習慣": ["コラム＆ボイス", "オンラインピラティス"], "意識や考え方": ["コラム＆ボイス", "強化育成サポート"], "からだの動かし方": ["オンラインピラティス", "フィジテク"]}], "鎌倉で運動を体験したい": ["どなたと体験しますか", {"一人で": ["鎌倉観光フィットネス", "フィジテク"], "家族や友人と": ["鎌倉観光フィットネス", "フィジテク"], "団体で": ["鎌倉観光フィットネス", "代表松村への相談"]}], "職場の健康づくりを進めたい": ["職場の困りごとに近いのはどれですか", {"座り仕事の疲れ": ["代表松村への相談", "オンラインピラティス"], "運動不足": ["代表松村への相談", "オンラインピラティス"], "社員同士の交流": ["代表松村への相談", "鎌倉観光フィットネス"], "まだ決まっていない": ["代表松村への相談", "コラム＆ボイス"]}]};
+const BOSS='代表松村への相談';
+const S={
+'痛みや疲れを相談したい':{me:['疲れを感じる場所と、楽に感じる姿勢を書き出す','痛まない範囲で、短い時間ゆっくり歩く','痛みが強い、続く、悪くなるときは、自分で対処せず医療機関に相談する']},
+'運動を習慣にしたい':{me:['続けやすい曜日と時間を一つ決める','いすに座り、足の裏に気づき、肩をゆっくり3回後ろへ回す','終わった後の感じを一言書く']},
+'競技の力を伸ばしたい':{me:['練習の前に、今の状態を一言で書く','今日試すことを一つだけ決める','練習の後に、選んだことをふり返る']},
+'子どもの成長やサッカーについて相談したい':{me:['「何が見えた？」と聞き、答えを待つ','「ほかに、どんな方法がある？」と聞く','「次は何を試す？」と聞き、本人に決めてもらう']},
+'考え方や健康について学びたい':{me:['今、からだで一番気になる場所を一つ書く','いつ、どんなときに気になるかを書く','今日、5分でできることを一つ決める']},
+'鎌倉で運動を体験したい':{me:['その日の体調を確かめ、無理なら予定を変える','歩き慣れた靴と飲み物を用意する','休む場所を先に決めてから歩き始める']},
+'職場の健康づくりを進めたい':{me:['職場で多い困りごとを三つ書き出す','長く座る日は、こまめに立つ時間をつくる','短い体操を、希望する人だけで一度試す']}};
+// 予約ページで確認した内容。変わったら、ここを直す
+const CLINIC='鎌倉深沢スポーツ鍼灸マッサージ院',RESERVA='https://reserva.be/sportscare';
+const MENU={adult:[['初回（18歳以上）','60分 6,500円'],['2回目以降（18歳以上）','50分 5,500円']],child:[['初回（18歳未満）','60分 5,500円'],['2回目以降（18歳未満、学生）','45分 4,500円']]};
+const app=document.getElementById('app');let a={},n=0,note='',full=false,no='',told='';
+const newNo=()=>[...crypto.getRandomValues(new Uint8Array(6))].map(x=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[x%32]).join('');
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const pick=()=>{let r=[...M[a.want][1][a.more]];if(a.want==='運動を習慣にしたい'&&a.how==='対面がよい'&&r[0]==='オンラインピラティス')r.reverse();if(a.who==='会社'&&r[0]!==BOSS)r=[BOSS,r[0]];return r};
+const care=()=>a.safe==='分からない'||(a.more||'').startsWith('急に痛く');
+const self=()=>a.style.startsWith('自分')&&!care();
+const why=()=>{const w=[];if(a.safe==='分からない')w.push('症状の確認が必要');if((a.more||'').startsWith('急に痛く'))w.push('急な痛み、または強い痛み');else if(a.want.startsWith('痛み')&&!self())w.push('痛みや疲れの相談');if(a.more==='団体で')w.push('団体の人数と日程の調整');if(a.who==='チーム'||a.who==='会社')w.push(a.who+'の相談のため内容と費用の個別調整が必要');if(a.want==='痛みや疲れを相談したい'&&a.how==='オンラインがよい')w.push('オンラインで対応できるかの判断が必要');if(note.trim())w.push('本人からの追記あり');return w};
+const text=()=>{const r=pick(),w=why();const s=`【受付ナビからの引き継ぎ】\n受付番号：${no}\n対応：${w.length?'代表松村の確認が必要':'通常の案内で対応可能'}\n要点：${a.who}（${a.first}）／${a.want}／${a.more}／${a.when}\n案内：${self()?'本人でできること（次の候補 '+r[0]+'）':r[0]}`;return full?s+`\n\n【詳しい内容】\n${Q.map(q=>q.l+'：'+a[q.k]).join('\n')}\n候補：${r.join('、')}\n確認が必要な理由：${w.join('、')||'なし'}\n追記：${note.trim()||'なし'}`:s};
+const nav=x=>`<div class="row">${n?'<button id="back" type="button">一つ戻る</button>':''}${x||''}</div>`;
+function draw(){
+ const bar=`<div class="path" role="img" aria-label="全9段階のうち${Math.min(n+1,9)}段階目">${[0,1,2,3,4,5,6,7,8].map(i=>`<i class="${i<=n?'on':''}"></i>`).join('')}</div>`;
+ if(a.safe==='ある')app.innerHTML=`<div class="stop" tabindex="-1"><h2>受付を止めて、医療機関に相談してください</h2><p>症状が強い、急に始まった、悪くなっている場合は、すぐに119番へ電話してください。</p><p>救急車を呼ぶか迷うときは、#7119に相談できます。使えない地域では、お住まいの地域の救急相談窓口をご利用ください。</p></div>`+nav('<button id="again" type="button">最初から</button>');
+ else if(n<8){const q=Q[n];app.innerHTML=bar+`<h2>${q.q}</h2>${q.h?`<p class="hint">${q.h}</p>`:''}<div class="opts">${q.o.map((o,i)=>`<button type="button" id="o-${n}-${i}">${o}</button>`).join('')}</div>`+nav();q.o.forEach((o,i)=>document.getElementById(`o-${n}-${i}`).onclick=()=>{a[q.k]=o;n++;draw();scrollTo(0,0)})}
+ else if(n===8){app.innerHTML=bar+`<h2><label for="note">ほかに伝えたいことはありますか</label></h2><p class="hint">書かなくても進めます。氏名、連絡先、病名、診断の内容は書かないでください。</p><textarea id="note" maxlength="300">${esc(note)}</textarea>`+nav('<button class="go" id="next" type="button">案内を見る</button>');document.getElementById('note').oninput=e=>{note=e.target.value;save()};document.getElementById('next').onclick=()=>{n=9;no=no||newNo();draw();scrollTo(0,0)}}
+ else{const r=pick(),w=why();app.innerHTML=`<h2>ご案内</h2>${care()?'<div class="stop"><h3>先に、医療機関へ相談してください</h3><p>強い痛みや不安な症状があるときは、運動やサービスの利用を始める前に確認が必要です。急に悪くなったときは119番へ電話してください。</p></div>':''}<div class="main">${self()?`<p>まず、ご自分でできること</p><h3>${S[a.want].me[0]}</h3><p>続けて試したいことは、下にあります。</p>`:`<p>${care()?'医療機関に確認した後の候補':'おすすめのコンテンツ'}</p><h3>${r[0]}</h3><p>${r[1]?'ほかの候補：'+r[1]:''}</p>`}</div>${!care()?`<section><h3>ご自分でできること</h3><ol>${S[a.want].me.map(x=>`<li>${x}</li>`).join('')}</ol><p>${a.want.startsWith('痛み')?'痛みが出る動きや、めまいがあるときの運動はしないでください。':'痛みやめまいがあるときは行わないでください。'}${a.more==='2週間以上続いている'?'長く続く痛みは、一度医療機関で確認してください。':''}${self()?`続けて相談したいときは、${r[0]}をご案内します。`:''}</p></section>`:''}${r.includes(CLINIC)&&a.who!=='会社'&&a.who!=='チーム'&&!care()?`<section><h3>${CLINIC}の予約</h3><ul>${[MENU[a.who==='子ども'?'child':'adult'][a.first==='初めて'?0:1],['AI姿勢分析、ベッド、ワンポイント施術','30分 2,500円']].map(x=>`<li>${x[0]}：${x[1]}</li>`).join('')}</ul><p>空いている日時は、予約ページで確認できます。予約の受付は前日の0時まで、取り消しは3日前の0時までです。それ以降の取り消しには3,000円かかります。${a.first==='初めて'?'初めての方は、先に下のLINEから内容を送ってください。':''}</p><div class="row"><a class="line" style="background:#083e6e" href="${RESERVA}">予約ページを開く</a></div></section>`:''}<section><h3>次にすること</h3><ol>${(self()&&!w.length?['上の内容を、無理のない範囲で試す','気づいたことを一言書いておく','続けて相談したくなったら、もう一度この受付を使う']:w.length?['下の引き継ぎ内容を確認し、LINEで送る','担当者から内容、費用、日程の説明を受ける','納得してから申し込む']:['サービスの内容と費用を確認する','希望の日時を選ぶ','確認画面を読んで申し込む']).map(x=>`<li>${x}</li>`).join('')}</ol>${a.who==='子ども'?'<p>18歳未満の方の申し込みは、保護者の方が行ってください。</p>':''}</section><section><h3>担当者への引き継ぎ</h3><p>${w.length?'代表松村の確認が必要です。':'通常の案内で進められます。'}</p>${NOTIFY_URL?`<div class="row"><button class="go" type="button" id="tell" ${told==='ok'?'disabled':''}>${told==='ok'?'担当者に知らせました':'担当者に知らせる'}</button></div><p>押すと、受付番号と選んだ回答だけが担当者に届きます。自由に書いた文章は送りません。返事を受け取るには、下のLINEからも送ってください。</p>${told==='ng'?'<p><b>届けられませんでした。下のLINEから送ってください。</b></p>':''}`:''}${LINE_ID?`<div class="row"><a class="line" href="https://line.me/R/oaMessage/${encodeURIComponent(LINE_ID)}/?${encodeURIComponent(text())}">LINEを開いて送る</a></div><p>LINEが開いたら、内容を確認して送信してください。</p>`:'<p>LINEで送るボタンは、準備ができると、ここに表示されます。</p>'}<div class="row"><button type="button" id="short" aria-pressed="${!full}">簡単に見る</button><button type="button" id="long" aria-pressed="${full}">詳しく見る</button></div><pre>${esc(text())}</pre></section>`+nav('<button class="go" id="copy" type="button">引き継ぎ内容をコピー</button><button id="again" type="button">最初から</button>');
+ const tl=document.getElementById('tell');if(tl)tl.onclick=async()=>{tl.disabled=true;tl.textContent='送信中です';try{const q=await fetch(NOTIFY_URL,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({...a,no})});told=(await q.json()).ok?'ok':'ng'}catch{told='ng'}if(n===9)draw()};
+ document.getElementById('short').onclick=()=>{full=false;draw()};document.getElementById('long').onclick=()=>{full=true;draw()};document.getElementById('copy').onclick=async e=>{const b=e.target;try{await navigator.clipboard.writeText(text());b.textContent='コピーしました'}catch{b.textContent='文章を長押しして選んでください'}}}
+ const b=document.getElementById('back');if(b)b.onclick=()=>{n--;if(n<8)delete a[Q[n].k];draw()};
+ const g=document.getElementById('again');if(g)g.onclick=()=>{a={};n=0;no='';told='';note='';full=false;draw();scrollTo(0,0)};save()}
+const save=()=>window.claude?.hot?.snapshot(()=>({a,n,note,full,no,told}));
+const start=d=>{if(d&&d.a){a=d.a;n=d.n|0;note=d.note||'';full=!!d.full;told=d.told||'';no=d.no||(n===9?newNo():'')}draw()};
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+}</script></body></html>
